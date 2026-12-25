@@ -2,7 +2,9 @@
 Python reference implementation; NOT compiled or verified Rattle.
 No device drivers, credentials, subprocesses, state mutations, or write tools.
 """
+import argparse
 import json
+import re
 import sys
 from dataclasses import asdict, dataclass, replace
 
@@ -155,16 +157,26 @@ TOOLS = [
 ]
 
 
-def call_tool(name, arguments):
+def tools_for(snapshots):
+    # Rebuild discovery schemas so a private synthetic config cannot silently
+    # appear as one of the bundled scenarios.
+    enum = {"type": "string", "enum": list(snapshots)}
+    state_schema = {**STATE_SCHEMA, "properties": {"snapshot_id": enum}}
+    plan_schema = {**PLAN_SCHEMA, "properties": {"snapshot_id": enum, "proposal": PROPOSAL}}
+    return [{**t, "inputSchema": state_schema if t["name"] == "get_energy_state" else plan_schema}
+            for t in TOOLS]
+
+
+def call_tool(name, arguments, snapshots=SNAPSHOTS):
     if name not in {t["name"] for t in TOOLS}:
         raise ValueError("unknown tool")
     expected = {"snapshot_id"} if name == "get_energy_state" else {"snapshot_id", "proposal"}
     if not isinstance(arguments, dict) or set(arguments) != expected:
         raise ValueError("unexpected tool arguments")
     snapshot_id = arguments["snapshot_id"]
-    if not isinstance(snapshot_id, str) or snapshot_id not in SNAPSHOTS:
+    if not isinstance(snapshot_id, str) or snapshot_id not in snapshots:
         raise ValueError("unknown synthetic snapshot")
-    s = SNAPSHOTS[snapshot_id]
+    s = snapshots[snapshot_id]
     if name == "get_energy_state":
         return {"research_only": True, "synthetic": True, "state": asdict(s)}
     if name == "simulate_plan":
@@ -188,7 +200,8 @@ def success(rid, result):
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, snapshots=SNAPSHOTS):
+        self.snapshots = snapshots
         self.initialized = False
         self.ready = False
 
@@ -212,19 +225,19 @@ class Session:
                 return error(rid, -32602, "Missing protocol version")
             self.initialized = True
             return success(rid, {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}},
-                                 "serverInfo": {"name": "evcc-rattle-simulator", "version": "0.2.0"}})
+                                 "serverInfo": {"name": "evcc-rattle-simulator", "version": "0.3.0"}})
         if method == "ping":
             return success(rid, {})
         if not self.ready:
             return error(rid, -32000, "Initialize first")
         if method == "tools/list":
-            return success(rid, {"tools": TOOLS})
+            return success(rid, {"tools": tools_for(self.snapshots)})
         if method == "tools/call":
             name = params.get("name")
             if not isinstance(name, str) or name not in {t["name"] for t in TOOLS}:
                 return error(rid, -32602, "Unknown tool")
             try:
-                result = call_tool(name, params.get("arguments", {}))
+                result = call_tool(name, params.get("arguments", {}), self.snapshots)
             except ValueError as exc:
                 return success(rid, {"isError": True, "content": [{"type": "text", "text": str(exc)}]})
             return success(rid, {"content": [{"type": "text", "text": json.dumps(result)}],
@@ -245,8 +258,50 @@ def reject_constant(_):
     raise ValueError("nonfinite number")
 
 
+def load_config(path):
+    """Strict local startup config; only synthetic state, no endpoints or credentials."""
+    with open(path, "rb") as stream:
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("config too large")
+    config = json.loads(raw, object_pairs_hook=unique_keys, parse_constant=reject_constant)
+    if not isinstance(config, dict) or set(config) != {"schema_version", "synthetic", "snapshots"}:
+        raise ValueError("unknown config fields")
+    if type(config["schema_version"]) is not int or config["schema_version"] != 1 or config["synthetic"] is not True:
+        raise ValueError("only synthetic schema version 1 is supported")
+    entries = config["snapshots"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 64:
+        raise ValueError("invalid snapshot list")
+    expected = asdict(WINTER)
+    snapshots = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != set(expected):
+            raise ValueError("each snapshot must specify all and only declared fields")
+        for field, value in entry.items():
+            if type(value) is not type(expected[field]):
+                raise ValueError("incorrect field type")
+            if field == "snapshot_id":
+                if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", value):
+                    raise ValueError("invalid snapshot ID")
+            elif type(value) is int:
+                limit = 100 if field.endswith("_pct") else MAX_W if field.endswith("_w") else 2**53-1
+                if not 0 <= value <= limit:
+                    raise ValueError("out of range config value")
+        if entry["snapshot_id"] in snapshots:
+            raise ValueError("duplicate snapshot")
+        snapshots[entry["snapshot_id"]] = Snapshot(**entry)
+    return snapshots
+
+
 def main():
-    session = Session()
+    parser = argparse.ArgumentParser(description="Research-only synthetic MCP simulator")
+    parser.add_argument("--config", help="Local synthetic schema-v1 JSON file")
+    args = parser.parse_args()
+    try:
+        snapshots = load_config(args.config) if args.config else SNAPSHOTS
+    except (OSError, ValueError, RecursionError):
+        parser.exit(2, "Invalid synthetic config\n")
+    session = Session(snapshots)
     while True:
         line = sys.stdin.buffer.readline(MAX_MESSAGE + 1)
         if not line:
