@@ -1,0 +1,9 @@
+module(name = "evcc_rattle")
+
+bazel_dep(name = "rattle")
+# Clone the official research toolchain next to this repository.
+# Do not install it or build on a production host.
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)
