@@ -63,6 +63,15 @@ reran the original candidate behavioral checks below. These are engineering
 tests, not formal proofs, SDK interoperability certification, or hardware
 tests.
 
+## Prototype 0.4: synthetic horizon planner
+
+The independent [horizon planner reference](docs/horizon-planner.md) takes a
+bounded 24–48-hour external synthetic config and compares immediate charging
+against tariff-aware EV scheduling and a conservative storage heuristic. CLI
+and optional read-only MCP exposure; exact integer energy and cost balances,
+no future actuals or device commands. This is not a Rattle build, formal proof,
+forecast provider, real hardware validation, or production-ready optimizer.
+
 ## Prototype 0.1: Rattle candidate core
 
 Five pure Rattle functions (no sockets, Modbus, credentials, network timers, or actuator):
@@ -79,7 +88,7 @@ An output of zero means **no discretionary charging request**. It does not mean 
 ## Design direction
 
 1. **Read-only telemetry first.** PV production, grid import/export, battery SoC and power from a verified model/firmware-specific interface. Four MPPT inputs on the 20–30 kW series. No invented register map.
-2. **Policy:** next-day solar prediction, load forecast, complete import/export tariff, measured conversion losses and cycling cost, backup reserve and charge/discharge limits. Cheap overnight grid charging and EV discharge protection are separate decisions. The first prototype accepts a validated economic decision from a hypothetical planner; it does not yet implement forecasting or price optimization.
+2. **Policy:** next-day solar prediction, load forecast, complete import/export tariff, measured conversion losses and cycling cost, backup reserve and charge/discharge limits. Cheap overnight grid charging and EV discharge protection are separate decisions. The v0.4 reference evaluates synthetic forecasts against a simple baseline; native forecasting and globally optimal scheduling are not implemented.
 3. **Native safety and one writer.** One local controller may eventually request bounded operations only; never bypass SMA/BMS limits, installer settings or grid regulations. No discretionary charging on island operation, stale/missing telemetry, grid curtailment or maintenance hold.
 4. **Cross-device coordination:** allocate one finite site headroom budget across battery and EV rather than issuing independent overlapping requests; the present functions check already-allocated budgets only. Add a scheduler with explicit priorities and a proof that concurrent allocations cannot exceed site headroom. Native Zehnder safety beats energy optimization; the optional boost is never essential ventilation.
 5. **Simulator only:** fake telemetry and fake clock/transport, failed writes at each transition, no old generation refresh, process restart, expired lease, inconsistent readings, grid loss, full/empty battery and recovery. Hardware tests require separately approved vendor documentation, installer and owner approval after commissioning, and physical response measurements through timeout. No production deployment until a supported toolchain, reviewed contracts and independent safety evidence exist.

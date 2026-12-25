@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evcc-rattle-research"
-version = "0.3.0"
+version = "0.4.0"
 description = "Independent synthetic home energy policy research simulator"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
 evcc-rattle-mcp = "energy_mcp:main"
+evcc-rattle-plan = "horizon_reference:main"
 
 [tool.setuptools]
 package-dir = {"" = "simulator"}
-py-modules = ["energy_mcp", "adapter_reference"]
+py-modules = ["energy_mcp", "adapter_reference", "horizon_reference"]

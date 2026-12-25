@@ -41,8 +41,8 @@ jobs:
           import unittest
           suite = unittest.defaultTestLoader.discover("tests")
           count = suite.countTestCases()
-          if count < 18:
-              raise SystemExit(f"Expected at least 18 reference tests, got {count}")
+          if count < 30:
+              raise SystemExit(f"Expected at least 30 reference tests, got {count}")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           print(f"Discovered: {count}; executed: {result.testsRun}; skipped: {len(result.skipped)}")
           sys.exit(0 if result.wasSuccessful() and not result.skipped and result.testsRun == count else 1)

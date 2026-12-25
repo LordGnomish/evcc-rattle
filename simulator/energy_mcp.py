@@ -199,9 +199,20 @@ def success(rid, result):
     return {"jsonrpc": "2.0", "id": rid, "result": result}
 
 
+HORIZON_TOOL = {
+    "name": "get_horizon_plan",
+    "description": "Read a precomputed synthetic horizon plan from an explicit startup file; never dispatch devices.",
+    "inputSchema": {"type": "object", "properties": {"view": {"type": "string", "enum": ["summary", "full"]}},
+                    "required": ["view"], "additionalProperties": False},
+    "annotations": {"readOnlyHint": True, "destructiveHint": False,
+                    "idempotentHint": True, "openWorldHint": False},
+}
+
+
 class Session:
-    def __init__(self, snapshots=SNAPSHOTS):
+    def __init__(self, snapshots=SNAPSHOTS, horizon_result=None):
         self.snapshots = snapshots
+        self.horizon_result = horizon_result
         self.initialized = False
         self.ready = False
 
@@ -225,15 +236,23 @@ class Session:
                 return error(rid, -32602, "Missing protocol version")
             self.initialized = True
             return success(rid, {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}},
-                                 "serverInfo": {"name": "evcc-rattle-simulator", "version": "0.3.0"}})
+                                 "serverInfo": {"name": "evcc-rattle-simulator", "version": "0.4.0"}})
         if method == "ping":
             return success(rid, {})
         if not self.ready:
             return error(rid, -32000, "Initialize first")
         if method == "tools/list":
-            return success(rid, {"tools": tools_for(self.snapshots)})
+            return success(rid, {"tools": tools_for(self.snapshots) + ([HORIZON_TOOL] if self.horizon_result is not None else [])})
         if method == "tools/call":
             name = params.get("name")
+            if name == "get_horizon_plan" and self.horizon_result is not None:
+                args = params.get("arguments", {})
+                if not isinstance(args, dict) or set(args) != {"view"} or args["view"] not in ("summary", "full"):
+                    return success(rid, {"isError": True, "content": [{"type": "text", "text": "invalid horizon view"}]})
+                result = self.horizon_result
+                if args["view"] == "summary" and result.get("plan") is not None:
+                    result = {**result, "plan": {k: v for k, v in result["plan"].items() if k != "intervals"}}
+                return success(rid, {"content": [{"type": "text", "text": json.dumps(result)}], "structuredContent": result})
             if not isinstance(name, str) or name not in {t["name"] for t in TOOLS}:
                 return error(rid, -32602, "Unknown tool")
             try:
@@ -296,12 +315,17 @@ def load_config(path):
 def main():
     parser = argparse.ArgumentParser(description="Research-only synthetic MCP simulator")
     parser.add_argument("--config", help="Local synthetic schema-v1 JSON file")
+    parser.add_argument("--horizon-config", help="Optional local synthetic day-ahead config (read-only)")
     args = parser.parse_args()
     try:
         snapshots = load_config(args.config) if args.config else SNAPSHOTS
+        horizon_result = None
+        if args.horizon_config:
+            from horizon_reference import plan_from_file
+            horizon_result = plan_from_file(args.horizon_config)
     except (OSError, ValueError, RecursionError):
         parser.exit(2, "Invalid synthetic config\n")
-    session = Session(snapshots)
+    session = Session(snapshots, horizon_result)
     while True:
         line = sys.stdin.buffer.readline(MAX_MESSAGE + 1)
         if not line:

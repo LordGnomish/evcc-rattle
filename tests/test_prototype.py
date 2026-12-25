@@ -14,7 +14,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "src" / "lib.rt"
 def load_body(name):
     source = SOURCE.read_text()
     signature = re.search(
-        rf"pub fn {name}\((.*?)\) -> (?:u32|bool)\s+.*?\n\{{\n(.*?)\n\}}",
+        rf"pub fn {name}\((.*?)\) -> (?:u32|bool)\s*(?:ensures .*?\n)?\{{\n(.*?)\n\}}",
         source, re.S,
     )
     if not signature:
@@ -27,7 +27,7 @@ def load_body(name):
         if line == "}":
             level -= 1
             continue
-        if not re.fullmatch(r"[a-zA-Z0-9_ !&|<>=;{}]+", line):
+        if not re.fullmatch(r"[a-zA-Z0-9_ !&|<>=;{}()\-]+", line):
             raise ValueError(f"unsupported body statement: {line}")
         line = (line.replace("&&", " and ").replace("||", " or ")
                 .replace("!", " not ").replace("true", "True").replace("false", "False"))

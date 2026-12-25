@@ -120,3 +120,36 @@ pub fn ventilation_boost_allowed(
 {
     return sensors_fresh && demand_confirmed && grid_connected && approved_profile && !maintenance_hold;
 }
+
+/// Candidate horizon-slot predicate, expressed in Wh per fixed UTC interval.
+/// No device I/O; subtraction is guarded against underflow.
+/// This is only one part of a future scheduler safety proof.
+#[total]
+pub fn slot_budget_allowed(
+    discretionary_allowed: bool,
+    gross_limit_wh: u32,
+    fixed_load_wh: u32,
+    ev_wh: u32,
+    charge_wh: u32,
+    discharge_wh: u32,
+) -> bool
+{
+    if fixed_load_wh > gross_limit_wh {
+        return false;
+    }
+    let mut remaining = gross_limit_wh - fixed_load_wh;
+    if !discretionary_allowed && (ev_wh > 0 || charge_wh > 0 || discharge_wh > 0) {
+        return false;
+    }
+    if ev_wh > remaining {
+        return false;
+    }
+    remaining = remaining - ev_wh;
+    if charge_wh > remaining {
+        return false;
+    }
+    if discharge_wh > 0 && (charge_wh > 0 || ev_wh > 0) {
+        return false;
+    }
+    return true;
+}
