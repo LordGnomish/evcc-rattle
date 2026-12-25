@@ -4,6 +4,24 @@ An experimental, local-first home energy policy laboratory for SMA Sunny Tripowe
 
 The project explores whether formal specifications can make home energy decisions more trustworthy. It is an independent project, not affiliated with SMA, evcc or Anthropic.
 
+## Prototype 0.3: independent configuration and adapter research
+
+Install the independent Python reference product (not a Rattle binary):
+```sh
+python3 -m pip install .
+evcc-rattle-mcp --config examples/energy-config.json
+```
+
+The optional versioned synthetic JSON startup config is never supplied by an
+MCP caller. This repo has no runtime dependency on cave-smart-home, HA, the
+private deployment repository or a specific AI. Actual household configuration
+remains private. See [adapter research](docs/adapters.md) for five read-only
+decoder spikes, including their still-unverified firmware and register
+boundaries. Python tests exercised complete synthetic Modbus responses,
+sentinel handling, normalized vehicle telemetry and strict configuration
+startup. Source and candidate Rattle predicates are not yet compiled or
+formally checked. No real device driver or live command exists.
+
 ## Prototype 0.2: local MCP + shared-power simulator
 
 The [architecture decision](docs/architecture.md) prioritizes reusing existing
