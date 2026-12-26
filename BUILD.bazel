@@ -86,3 +86,10 @@ rattle_binary(
     srcs = ["src/goe_main.rt"],
     deps = [":goe_quality", "@rattle//library/std"],
 )
+
+rattle_binary(
+    name = "modbus_loopback",
+    root = "src/modbus_loopback.rt",
+    srcs = ["src/modbus_loopback.rt"],
+    deps = ["@rattle//library/std"],
+)

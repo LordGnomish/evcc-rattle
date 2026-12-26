@@ -1,0 +1,31 @@
+#![targets("x86_64-linux")]
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
+
+/// Laboratory-only fixed function-04 request to a loopback mock.
+/// The mock must close after one response; device peers are not supported.
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let Some(raw) = args.next() else { return 2; };
+    let Ok(port) = raw.parse::<u16>() else { return 2; };
+    if port == 0 || format!("{port}").as_str() != raw.as_str() || args.next().is_some() { return 2; }
+    let Ok(addr) = format!("127.0.0.1:{port}").parse::<SocketAddr>() else { return 2; };
+    let timeout = Duration::from_millis(200);
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else { return 1; };
+    if stream.set_read_timeout(Some(timeout)).is_err() || stream.set_write_timeout(Some(timeout)).is_err() { return 1; }
+    let request = [0x12u8, 0x34, 0, 0, 0, 6, 1, 4, 0, 100, 0, 1];
+    if stream.write_all(&request).is_err() { return 1; }
+    let mut response = [0u8; 11];
+    if stream.read_exact(&mut response).is_err() { return 1; }
+    if response[0] != 0x12 || response[1] != 0x34 || response[2] != 0 || response[3] != 0 || response[4] != 0 || response[5] != 5 || response[6] != 1 || response[7] != 4 || response[8] != 2 || response[9] != 0 || response[10] > 4 { return 1; }
+    let mut trailing = [0u8; 1];
+    let Ok(n) = stream.read(&mut trailing) else { return 1; };
+    if n != 0 { return 1; }
+    let value = response[10];
+    println!("{{\"raw\":{value},\"mode\":\"loopback_fixture_only\"}}");
+    return 0;
+}
