@@ -1,4 +1,4 @@
-"""Reserve/terminal-floor and true-infeasibility oracle evidence."""
+"""F3 reserve/terminal-floor and true-infeasibility oracle evidence."""
 from dataclasses import replace
 from pathlib import Path
 import sys
@@ -124,6 +124,47 @@ class ReserveOracleReferenceTests(unittest.TestCase):
         for name, forged in cases.items():
             with self.subTest(name=name):
                 self.assertNotEqual(validation_errors(scenario, forged), ())
+
+
+    def test_malformed_steps_containers_never_raise(self):
+        scenario = f3_scenario()
+        schedule = solve(scenario, 1001).schedule
+        step = schedule.steps[0]
+        cases = {
+            "none": None,
+            "integer": 1,
+            "string": "x",
+            "list": [step],
+            "dict": {"0": step},
+            "empty tuple": (),
+            "wrong element": (object(),),
+        }
+        for name, steps in cases.items():
+            with self.subTest(name=name):
+                forged = replace(schedule, steps=steps)
+                self.assertNotEqual(validation_errors(scenario, forged), ())
+
+    def test_analytic_base_infeasibility_skips_search(self):
+        scenario = replace(f3_scenario(), import_limit_wh=0)
+        with patch("reserve_oracle_reference.slot_actions",
+                   side_effect=AssertionError("search used for analytic infeasibility")):
+            result = solve(scenario, 1001)
+        self.assertEqual((result.status, result.schedule), ("infeasible", None))
+        self.assertEqual(result.reason, "BASE_PROFILE_EXCEEDS_BUDGET")
+        self.assertEqual(result.stats, Stats())
+
+    def test_one_active_slot_inert_extension_equivalence(self):
+        scenario = f3_scenario()
+        active = solve(scenario, 1001).schedule
+        inert_scenario = replace(scenario, base_wh=0, buy_ue_per_kwh=0,
+                                 import_limit_wh=0)
+        inert = solve(inert_scenario, 1001).schedule
+        self.assertEqual(inert.cost_nano_eur, 0)
+        self.assertEqual(inert.steps[0].battery_end_wh,
+                         active.steps[0].battery_end_wh)
+        self.assertEqual(active.cost_nano_eur + inert.cost_nano_eur,
+                         active.cost_nano_eur)
+        self.assertEqual(validation_errors(inert_scenario, inert), ())
 
 
 if __name__ == "__main__":

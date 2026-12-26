@@ -1,4 +1,4 @@
-"""Independent one-slot battery reserve and true-infeasibility oracle.
+"""Independent F3 one-slot battery reserve and true-infeasibility oracle.
 
 Frozen `v04-conservative`: initial energy, not the lower reserve, is the
 operational/terminal floor. Zero PV/EV/export and unity efficiency. Mandatory
@@ -181,8 +181,9 @@ def _key_errors(schedule):
         errors.append("negative key row quantity")
     if row[0] != 0 or row[3] != 0 or row[4] != 0:
         errors.append("nonzero unsupported key flow")
-    if schedule.steps and type(schedule.steps[0]) is Step:
-        step = schedule.steps[0]
+    steps = schedule.steps
+    if type(steps) is tuple and len(steps) == 1 and type(steps[0]) is Step:
+        step = steps[0]
         if type(step.charge_wh) is int and row[1] != step.charge_wh:
             errors.append("key charge")
         if type(step.discharge_wh) is int and row[2] != step.discharge_wh:
