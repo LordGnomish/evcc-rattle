@@ -1,10 +1,11 @@
-"""Independent bounded F8a/F8b PV-only charging and F8c validator oracle.
+"""Independent bounded F8 PV-charging and hard-law validation oracle.
 
 Frozen `v04-conservative`, unity battery efficiency and explicit grid-charging
-permission. F8a/F8b brute-force one active slot plus inert padding. F8c is only
-an injected schedule-validation witness, not an optimization fixture. Mandatory
-export follows net surplus; discharge cannot create export or curtailment. No
-heuristic, Rattle or other oracle code is imported. Partial search is not optimal.
+permission. F8a/F8b/F8d brute-force one active slot plus inert padding. F8c is
+only an injected schedule-validation witness, not an optimization fixture.
+Mandatory export follows net surplus; discharge cannot create export or
+curtailment. Gross site load includes AC charge. No heuristic, Rattle or other
+oracle code is imported. Partial search is not optimal.
 """
 from dataclasses import dataclass
 
@@ -204,14 +205,14 @@ def witness_from_actions(scenario, actions):
 
 
 def solve(scenario, budget):
-    """Brute-force F8a/F8b only; F8c remains validation-only by construction."""
+    """Brute-force F8a/F8b/F8d; F8c remains validation-only by construction."""
     if type(scenario) is not Scenario:
         raise ValueError("scenario must be a Scenario")
     if type(budget) is not int or budget < 0:
         raise ValueError("budget must be a nonnegative integer")
     active = [slot for slot in scenario.slots if not _is_inert(slot)]
     if len(active) != 1:
-        raise ValueError("only one-active-slot F8a/F8b optimization is admitted")
+        raise ValueError("only one-active-slot F8a/F8b/F8d optimization is admitted")
     if SLOT_COUNT * (1 + active[0].charge_limit_wh
                      + active[0].discharge_limit_wh) > MAX_ONE_ACTIVE_WORK:
         raise ValueError("enumeration work outside admission bounds")

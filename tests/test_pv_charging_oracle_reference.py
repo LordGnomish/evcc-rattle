@@ -1,4 +1,4 @@
-"""Canonical F8a/F8b optimization and F8c injected-validation evidence."""
+"""Canonical F8a/F8b/F8d optimization and F8c injected-validation evidence."""
 from dataclasses import replace
 from pathlib import Path
 import sys
@@ -68,6 +68,21 @@ def f8c_scenario():
     first = Slot(1, 0, 0, 1, 0, 1, 1, 1, 1)
     second = Slot(0, 0, 0, 1, 0, 0, 1, 1, 1)
     return Scenario(1, 0, False, (first, second) + (INERT,) * 22)
+
+
+def f8d_scenario():
+    active = Slot(
+        pv_wh=0,
+        base_wh=1,
+        buy_ue_per_kwh=-1,
+        sell_ue_per_kwh=0,
+        import_limit_wh=2,
+        site_load_limit_wh=1,
+        export_cap_wh=0,
+        charge_limit_wh=1,
+        discharge_limit_wh=0,
+    )
+    return Scenario(1, 0, True, (active,) + (INERT,) * 23)
 
 
 class PVChargingOracleReferenceTests(unittest.TestCase):
@@ -155,6 +170,51 @@ class PVChargingOracleReferenceTests(unittest.TestCase):
                          ("discharge exceeds non-EV deficit at 1",))
         with self.assertRaises(ValueError):
             solve(scenario, 1)  # F8c is validation-only, not an optimum claim.
+
+    def test_f8d_gross_site_limit_optimum_and_complete_accounting(self):
+        scenario = f8d_scenario()
+        result = solve(scenario, 25)
+        self.assertEqual(result.status, "feasible_optimal")
+        self.assertEqual(result.profile, PROFILE)
+        self.assertEqual(result.stats, Stats(25, 24, 0, 1))
+        step = result.schedule.steps[0]
+        self.assertEqual(step, Step(0, 0, 1, 0, 0, 0, -1))
+        self.assertEqual(scenario.slots[0].base_wh + step.charge_wh, 1)
+        self.assertLessEqual(step.import_wh, scenario.slots[0].import_limit_wh)
+        self.assertEqual(result.schedule.cost_nano_eur, -1)
+        self.assertEqual(result.schedule.key, (-1, 1, 0, (ZERO_ROW,) * 24))
+        self.assertEqual(validation_errors(scenario, result.schedule), ())
+
+    def test_m16_charge_omitted_from_site_load_is_the_only_violation(self):
+        scenario = f8d_scenario()
+        optimum = solve(scenario, 25).schedule
+        steps = list(optimum.steps)
+        steps[0] = Step(1, 0, 2, 0, 0, 1, -2)
+        steps[1:] = [replace(step, battery_end_wh=1) for step in steps[1:]]
+        mutant = reported_schedule(steps)
+        self.assertEqual(mutant.cost_nano_eur, -2)
+        self.assertEqual(mutant.steps[0].import_wh, 2)
+        self.assertLessEqual(mutant.steps[0].import_wh,
+                             scenario.slots[0].import_limit_wh)
+        self.assertEqual(scenario.slots[0].base_wh
+                         + mutant.steps[0].charge_wh, 2)
+        self.assertEqual(validation_errors(scenario, mutant),
+                         ("gross site load at 0",))
+        self.assertEqual(optimum.cost_nano_eur, -1)
+
+    def test_f8d_zero_and_partial_budget_never_claim_optimum(self):
+        scenario = f8d_scenario()
+        with patch("pv_charging_oracle_reference.slot_actions",
+                   side_effect=AssertionError("setup used zero budget")):
+            zero = solve(scenario, 0)
+        self.assertEqual((zero.status, zero.schedule, zero.stats),
+                         ("not_completed", None, Stats()))
+
+        # The no-charge path is complete; the charge-one action remains unseen.
+        partial = solve(scenario, 24)
+        self.assertEqual((partial.status, partial.schedule, partial.reason),
+                         ("not_completed", None, None))
+        self.assertEqual(partial.stats, Stats(24, 24, 0, 0))
 
     def test_zero_and_partial_budget_never_claim_optimum(self):
         scenario = f8b_scenario()
