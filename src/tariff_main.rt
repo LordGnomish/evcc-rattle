@@ -1,0 +1,49 @@
+#![targets("x86_64-linux")]
+
+use tariff_horizon::tariff_plan;
+
+/// Experimental normalized tariff-only shadow CLI; no device access.
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let Some(a0) = args.next() else { return 2; };
+    let Ok(n) = a0.parse::<u32>() else { return 2; };
+    let Some(a1) = args.next() else { return 2; };
+    let Ok(interval_min) = a1.parse::<u32>() else { return 2; };
+    let Some(a2) = args.next() else { return 2; };
+    let Ok(deadline) = a2.parse::<u32>() else { return 2; };
+    let Some(a3) = args.next() else { return 2; };
+    let Ok(goal) = a3.parse::<u32>() else { return 2; };
+    let Some(a4) = args.next() else { return 2; };
+    let Ok(fresh) = a4.parse::<u32>() else { return 2; };
+    let Some(a5) = args.next() else { return 2; };
+    let Ok(grid) = a5.parse::<u32>() else { return 2; };
+    let Some(a6) = args.next() else { return 2; };
+    let Ok(hold) = a6.parse::<u32>() else { return 2; };
+    if n > 192 || fresh > 1 || grid > 1 || hold > 1 { return 2; }
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut i: usize = 0;
+    while i < n as usize && i < 192 {
+        let Some(cap) = args.next() else { return 2; };
+        let Ok(value) = cap.parse::<u32>() else { return 2; };
+        let Some(price) = args.next() else { return 2; };
+        let Ok(amount) = price.parse::<i64>() else { return 2; };
+        caps[i] = value;
+        prices[i] = amount;
+        i = i + 1;
+    }
+    if args.next().is_some() { return 2; }
+    let plan = tariff_plan(n, interval_min, deadline, goal, fresh == 1, grid == 1, hold == 1, caps, prices);
+    let mut out = format!("{{\"status\":{},\"shortfall_wh\":{},\"cost_nano_eur\":{},\"allocation\":[", plan.status, plan.shortfall_wh, plan.cost_nano_eur);
+    let mut j: usize = 0;
+    while j < 192 {
+        if j != 0 { out.push_str(","); }
+        out.push_str(&format!("{}", plan.allocation[j]));
+        j = j + 1;
+    }
+    out.push_str("],\"mode\":\"shadow_only\"}");
+    println!("{out}");
+    return 0;
+}

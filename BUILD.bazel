@@ -59,3 +59,10 @@ rattle_test(
     size = "small",
     crate = ":tariff_horizon",
 )
+
+rattle_binary(
+    name = "tariff_plan_shadow",
+    root = "src/tariff_main.rt",
+    srcs = ["src/tariff_main.rt"],
+    deps = [":tariff_horizon", "@rattle//library/std"],
+)
