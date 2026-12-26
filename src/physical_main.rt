@@ -1,0 +1,101 @@
+#![targets("x86_64-linux")]
+use physical_slot::physical_slot;
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let Some(a0) = args.next() else { return 2; };
+    let Ok(mode) = a0.parse::<u32>() else { return 2; };
+    if format!("{mode}").as_str() != a0.as_str() { return 2; }
+    let Some(a1) = args.next() else { return 2; };
+    let Ok(duration) = a1.parse::<u32>() else { return 2; };
+    if format!("{duration}").as_str() != a1.as_str() { return 2; }
+    let Some(a2) = args.next() else { return 2; };
+    let Ok(fresh) = a2.parse::<u32>() else { return 2; };
+    if format!("{fresh}").as_str() != a2.as_str() { return 2; }
+    let Some(a3) = args.next() else { return 2; };
+    let Ok(hold) = a3.parse::<u32>() else { return 2; };
+    if format!("{hold}").as_str() != a3.as_str() { return 2; }
+    let Some(a4) = args.next() else { return 2; };
+    let Ok(grid) = a4.parse::<u32>() else { return 2; };
+    if format!("{grid}").as_str() != a4.as_str() { return 2; }
+    let Some(a5) = args.next() else { return 2; };
+    let Ok(single_writer) = a5.parse::<u32>() else { return 2; };
+    if format!("{single_writer}").as_str() != a5.as_str() { return 2; }
+    let Some(a6) = args.next() else { return 2; };
+    let Ok(energy0) = a6.parse::<u32>() else { return 2; };
+    if format!("{energy0}").as_str() != a6.as_str() { return 2; }
+    let Some(a7) = args.next() else { return 2; };
+    let Ok(energy1) = a7.parse::<u32>() else { return 2; };
+    if format!("{energy1}").as_str() != a7.as_str() { return 2; }
+    let Some(a8) = args.next() else { return 2; };
+    let Ok(energy2) = a8.parse::<u32>() else { return 2; };
+    if format!("{energy2}").as_str() != a8.as_str() { return 2; }
+    let Some(a9) = args.next() else { return 2; };
+    let Ok(peak0) = a9.parse::<u32>() else { return 2; };
+    if format!("{peak0}").as_str() != a9.as_str() { return 2; }
+    let Some(a10) = args.next() else { return 2; };
+    let Ok(peak1) = a10.parse::<u32>() else { return 2; };
+    if format!("{peak1}").as_str() != a10.as_str() { return 2; }
+    let Some(a11) = args.next() else { return 2; };
+    let Ok(peak2) = a11.parse::<u32>() else { return 2; };
+    if format!("{peak2}").as_str() != a11.as_str() { return 2; }
+    let Some(a12) = args.next() else { return 2; };
+    let Ok(voltage0) = a12.parse::<u32>() else { return 2; };
+    if format!("{voltage0}").as_str() != a12.as_str() { return 2; }
+    let Some(a13) = args.next() else { return 2; };
+    let Ok(voltage1) = a13.parse::<u32>() else { return 2; };
+    if format!("{voltage1}").as_str() != a13.as_str() { return 2; }
+    let Some(a14) = args.next() else { return 2; };
+    let Ok(voltage2) = a14.parse::<u32>() else { return 2; };
+    if format!("{voltage2}").as_str() != a14.as_str() { return 2; }
+    let Some(a15) = args.next() else { return 2; };
+    let Ok(pf0) = a15.parse::<u32>() else { return 2; };
+    if format!("{pf0}").as_str() != a15.as_str() { return 2; }
+    let Some(a16) = args.next() else { return 2; };
+    let Ok(pf1) = a16.parse::<u32>() else { return 2; };
+    if format!("{pf1}").as_str() != a16.as_str() { return 2; }
+    let Some(a17) = args.next() else { return 2; };
+    let Ok(pf2) = a17.parse::<u32>() else { return 2; };
+    if format!("{pf2}").as_str() != a17.as_str() { return 2; }
+    let Some(a18) = args.next() else { return 2; };
+    let Ok(limit0) = a18.parse::<u32>() else { return 2; };
+    if format!("{limit0}").as_str() != a18.as_str() { return 2; }
+    let Some(a19) = args.next() else { return 2; };
+    let Ok(limit1) = a19.parse::<u32>() else { return 2; };
+    if format!("{limit1}").as_str() != a19.as_str() { return 2; }
+    let Some(a20) = args.next() else { return 2; };
+    let Ok(limit2) = a20.parse::<u32>() else { return 2; };
+    if format!("{limit2}").as_str() != a20.as_str() { return 2; }
+    let Some(a21) = args.next() else { return 2; };
+    let Ok(background0) = a21.parse::<u32>() else { return 2; };
+    if format!("{background0}").as_str() != a21.as_str() { return 2; }
+    let Some(a22) = args.next() else { return 2; };
+    let Ok(background1) = a22.parse::<u32>() else { return 2; };
+    if format!("{background1}").as_str() != a22.as_str() { return 2; }
+    let Some(a23) = args.next() else { return 2; };
+    let Ok(background2) = a23.parse::<u32>() else { return 2; };
+    if format!("{background2}").as_str() != a23.as_str() { return 2; }
+    let Some(a24) = args.next() else { return 2; };
+    let Ok(soc_lo) = a24.parse::<u32>() else { return 2; };
+    if format!("{soc_lo}").as_str() != a24.as_str() { return 2; }
+    let Some(a25) = args.next() else { return 2; };
+    let Ok(soc_hi) = a25.parse::<u32>() else { return 2; };
+    if format!("{soc_hi}").as_str() != a25.as_str() { return 2; }
+    let Some(a26) = args.next() else { return 2; };
+    let Ok(reserve) = a26.parse::<u32>() else { return 2; };
+    if format!("{reserve}").as_str() != a26.as_str() { return 2; }
+    let Some(a27) = args.next() else { return 2; };
+    let Ok(capacity) = a27.parse::<u32>() else { return 2; };
+    if format!("{capacity}").as_str() != a27.as_str() { return 2; }
+    let Some(a28) = args.next() else { return 2; };
+    let Ok(eta_min) = a28.parse::<u32>() else { return 2; };
+    if format!("{eta_min}").as_str() != a28.as_str() { return 2; }
+    let Some(a29) = args.next() else { return 2; };
+    let Ok(eta_max) = a29.parse::<u32>() else { return 2; };
+    if format!("{eta_max}").as_str() != a29.as_str() { return 2; }
+    if args.next().is_some() || fresh > 1 || hold > 1 || grid > 1 || single_writer > 1 { return 2; }
+    let p = physical_slot(mode,duration,fresh==1,hold==1,grid==1,single_writer==1,[energy0,energy1,energy2],[peak0,peak1,peak2],[voltage0,voltage1,voltage2],[pf0,pf1,pf2],[limit0,limit1,limit2],[background0,background1,background2],soc_lo,soc_hi,reserve,capacity,eta_min,eta_max);
+    println!("{{\"status\":{},\"soc_lower_wh\":{},\"soc_upper_wh\":{},\"phase_current_upper_ma\":[{},{},{}],\"mode\":\"shadow_only\"}}",p.status,p.soc_lo_wh,p.soc_hi_wh,p.phase_ma[0],p.phase_ma[1],p.phase_ma[2]);
+    return 0;
+}

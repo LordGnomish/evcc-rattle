@@ -192,3 +192,10 @@ rattle_test(
     size = "small",
     crate = ":physical_slot",
 )
+
+rattle_binary(
+    name = "physical_shadow",
+    root = "src/physical_main.rt",
+    srcs = ["src/physical_main.rt"],
+    deps = [":physical_slot", "@rattle//library/std"],
+)
