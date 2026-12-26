@@ -1,4 +1,4 @@
-load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "energy_policy",
@@ -37,4 +37,12 @@ rattle_test(
     name = "next_slot_test",
     size = "small",
     crate = ":next_slot",
+)
+
+# One-shot native read-only proposal executable; no device transport.
+rattle_binary(
+    name = "energy_shadow",
+    root = "src/shadow_main.rt",
+    srcs = ["src/shadow_main.rt"],
+    deps = [":next_slot", "@rattle//library/std"],
 )
