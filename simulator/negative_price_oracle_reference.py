@@ -7,7 +7,6 @@ SoC states are merged without heuristic pruning. Partial enumeration is never
 optimal or infeasible; no heuristic, Rattle or other oracle code is imported.
 """
 from dataclasses import dataclass
-from itertools import product
 
 PROFILE = "v04-conservative"
 MAX_SLOTS = 24
@@ -144,14 +143,16 @@ class _Prefix:
 
 
 def slot_actions(slot):
-    """Materialize the admitted charge/discharge product without simultaneity."""
+    """Directly materialize admitted actions in the previous product order."""
     if type(slot) is not Slot:
         raise ValueError("slot must be a Slot")
     if _action_count(slot) > MAX_ACTION_PAIRS_PER_SLOT:
         raise ValueError("action cross-product outside admission bounds")
-    return tuple(Action(c, d) for c, d in product(
-        range(slot.charge_limit_wh + 1),
-        range(slot.discharge_limit_wh + 1)) if not (c and d))
+    return ((Action(0, 0),)
+            + tuple(Action(0, discharge)
+                    for discharge in range(1, slot.discharge_limit_wh + 1))
+            + tuple(Action(charge, 0)
+                    for charge in range(1, slot.charge_limit_wh + 1)))
 
 
 def _transition(scenario, slot, prefix, action):
