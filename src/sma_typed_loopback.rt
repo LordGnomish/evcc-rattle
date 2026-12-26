@@ -1,7 +1,7 @@
 #![targets("x86_64-linux")]
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use sma_read_gate::sma_read_gate;
 use sma_word::sma_word;
 use modbus_read_frame::parse_read_frame;
@@ -33,14 +33,32 @@ fn main() -> u8 {
     if expected>41 {return 2;}
     let Ok(addr)=format!("127.0.0.1:{port}").parse::<SocketAddr>() else {return 2;};
     let timeout=Duration::from_millis(200);
+    let Ok(start)=Instant::try_now() else {return 1;};
+    let Some(deadline)=start.checked_add(timeout) else {return 1;};
     let Ok(mut stream)=TcpStream::connect_timeout(&addr,timeout) else {return 1;};
-    if stream.set_read_timeout(Some(timeout)).is_err() || stream.set_write_timeout(Some(timeout)).is_err() {return 1;}
+    let Ok(now)=Instant::try_now() else {return 1;};
+    let Some(left)=deadline.checked_duration_since(now) else {return 1;};
+    if left == Duration::ZERO || stream.set_write_timeout(Some(left)).is_err() {return 1;}
     if stream.write_all(&gate.frame).is_err() {return 1;}
     let mut frame=[0u8;41];
-    if stream.read_exact(&mut frame[..expected]).is_err() {return 1;}
+    let mut got:usize=0;
+    while got<expected && got<41 {
+        let Ok(now)=Instant::try_now() else {return 1;};
+        let Some(left)=deadline.checked_duration_since(now) else {return 1;};
+        if left == Duration::ZERO || stream.set_read_timeout(Some(left)).is_err() {return 1;}
+        let Ok(n)=stream.read(&mut frame[got..expected]) else {return 1;};
+        if n==0 || n>expected-got {return 1;}
+        let Some(next)=got.checked_add(n) else {return 1;};
+        got=next;
+    }
+    if got!=expected {return 1;}
+    let Ok(now)=Instant::try_now() else {return 1;};
+    let Some(left)=deadline.checked_duration_since(now) else {return 1;};
+    if left == Duration::ZERO || stream.set_read_timeout(Some(left)).is_err() {return 1;}
     let mut trailing=[0u8;1];
     let Ok(n)=stream.read(&mut trailing) else {return 1;};
-    if n!=0 {return 1;}
+    let Ok(now)=Instant::try_now() else {return 1;};
+    if n!=0 || now>=deadline {return 1;}
     let mut words=[0u16;4];
     let mut i:usize=0;
     while i<4 && i<count as usize {

@@ -54,6 +54,45 @@ def trial(case,fc,alter=None,fragment=False):
         actual=json.loads(stdout)
         assert actual.pop("mode")=="loopback_fixture_only"
         assert actual==case["expected"],(case,actual)
+def deadline_trial(case,scenario):
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as server:
+        server.bind(("127.0.0.1",0))
+        port=server.getsockname()[1]
+        if scenario=="refused":
+            p=subprocess.run([PROGRAM,*PREFIX,str(port),str(case["type"]),str(case["scale"]),"3"],capture_output=True,timeout=2)
+            assert p.returncode==1 and not p.stdout
+            return
+        server.listen(1)
+        server.settimeout(3)
+        p=subprocess.Popen([PROGRAM,*PREFIX,str(port),str(case["type"]),str(case["scale"]),"3"],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        start=time.monotonic()
+        try:
+            with server.accept()[0] as c:
+                c.settimeout(2)
+                assert recv_exact(c,12)==struct.pack(">HHHBBHH",0x1234,0,6,1,3,0x7f01,case["count"])
+                frame=response(case["words"][:case["count"]],3)
+                if scenario=="silent":
+                    time.sleep(.35)
+                elif scenario=="no_eof":
+                    c.sendall(frame)
+                    time.sleep(.35)
+                elif scenario=="drip":
+                    for byte in frame:
+                        try:
+                            c.sendall(bytes([byte]))
+                        except (BrokenPipeError,ConnectionResetError):
+                            break
+                        time.sleep(.05)
+                    if p.poll() is None:
+                        c.shutdown(socket.SHUT_WR)
+                stdout,stderr=p.communicate(timeout=1)
+                assert p.returncode==1 and not stdout and not stderr,(scenario,p.returncode,stdout)
+                assert time.monotonic()-start<1.5,scenario
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait(timeout=5)
+
 def main():
     cases=json.loads(FIX.read_text())["cases"]
     valid=[c for c in cases if c["expected"]["status"] in (1,2)]
@@ -78,5 +117,6 @@ def main():
     for x in invalid:
         p=subprocess.run([PROGRAM,*PREFIX,*x],capture_output=True,timeout=5)
         assert p.returncode==2 and not p.stdout,(x,p)
-    print(f"SMA loopback PASS typed={len(valid)*2} fragmented={len(fragment)} invalid_wire={len(bad)} invalid_cli={len(invalid)} total={len(valid)*2+len(fragment)+len(bad)+len(invalid)}")
+    for scenario in ("silent","no_eof","drip","refused"): deadline_trial(c,scenario)
+    print(f"SMA loopback PASS typed={len(valid)*2} fragmented={len(fragment)} invalid_wire={len(bad)} invalid_cli={len(invalid)} deadline=4 total={len(valid)*2+len(fragment)+len(bad)+len(invalid)+4}")
 if __name__=="__main__": main()
