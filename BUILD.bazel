@@ -66,3 +66,16 @@ rattle_binary(
     srcs = ["src/tariff_main.rt"],
     deps = [":tariff_horizon", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "goe_quality",
+    root = "src/goe_quality.rt",
+    srcs = ["src/goe_quality.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "goe_quality_test",
+    size = "small",
+    crate = ":goe_quality",
+)
