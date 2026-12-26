@@ -1,0 +1,664 @@
+#![targets("x86_64-linux")]
+use sma_word::sma_firmware;
+
+/// Synthetic exact-profile read admission. IDs model independently authenticated
+/// identities; the Modbus wire itself is not authenticated. No networking.
+#[derive(Copy, Clone)]
+pub struct ReadAdmission { pub status:u32,pub frame:[u8;12] }
+fn denied(status:u32)->ReadAdmission { return ReadAdmission {status,frame:[0;12]}; }
+pub fn sma_read_gate(profile:u64,observed_profile:u64,device:u64,observed_device:u64,firmware:u32,observed_firmware:u32,fresh:bool,auth:bool,hold:bool,field:[u32;5],request:[u32;4],wildcard:bool,transaction:u32)->ReadAdmission {
+    let kind=field[4];
+    let width=if kind==1 || kind==3 {1} else if kind==2 || kind==4 || kind==5 {2} else if kind==6 {4} else {0};
+    let unit=field[0];
+    let fc=field[1];
+    let addr=field[2];
+    let count=field[3];
+    if profile==0 || device==0 || firmware==0 || width==0 || count!=width || unit==0 || unit>247 || (fc!=3 && fc!=4) || addr>65535 || wildcard || transaction>65535 { return denied(0); }
+    let Some(end)=addr.checked_add(count) else { return denied(0); };
+    if end>65536 || request[0]!=unit || request[1]!=fc || request[2]!=addr || request[3]!=count { return denied(0); }
+    let fw=sma_firmware((firmware/65536) as u16,(firmware%65536) as u16);
+    if fw.status!=2 || !fw.known_release || fw.release_code!=4 || profile!=observed_profile || device!=observed_device || firmware!=observed_firmware || !fresh || !auth || hold { return denied(1); }
+    return ReadAdmission {status:2,frame:[(transaction/256) as u8,(transaction%256) as u8,0,0,0,6,unit as u8,fc as u8,(addr/256) as u8,(addr%256) as u8,(count/256) as u8,(count%256) as u8]};
+}
+
+#[test]
+fn read_gate_v01() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 1 && p.frame[7] == 3 && p.frame[8] == 3 && p.frame[9] == 232 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_v02() {
+    let p=sma_read_gate(3,3,4,4,16909060,16909060,true,true,false,[2,4,2000,1,1],[2,4,2000,1],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 2 && p.frame[7] == 4 && p.frame[8] == 7 && p.frame[9] == 208 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_v03() {
+    let p=sma_read_gate(5,5,6,6,16909060,16909060,true,true,false,[3,3,3000,2,4],[3,3,3000,2],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 3 && p.frame[7] == 3 && p.frame[8] == 11 && p.frame[9] == 184 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_v04() {
+    let p=sma_read_gate(7,7,8,8,16909060,16909060,true,true,false,[4,4,4000,2,2],[4,4,4000,2],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 4 && p.frame[7] == 4 && p.frame[8] == 15 && p.frame[9] == 160 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_v05() {
+    let p=sma_read_gate(9,9,10,10,16909060,16909060,true,true,false,[5,3,5000,4,6],[5,3,5000,4],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 5 && p.frame[7] == 3 && p.frame[8] == 19 && p.frame[9] == 136 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_v06() {
+    let p=sma_read_gate(11,11,12,12,16909060,16909060,true,true,false,[247,4,6000,4,6],[247,4,6000,4],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 247 && p.frame[7] == 4 && p.frame[8] == 23 && p.frame[9] == 112 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_v07() {
+    let p=sma_read_gate(13,13,14,14,16909060,16909060,true,true,false,[7,3,65535,1,3],[7,3,65535,1],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 7 && p.frame[7] == 3 && p.frame[8] == 255 && p.frame[9] == 255 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_v08() {
+    let p=sma_read_gate(15,15,16,16,16909060,16909060,true,true,false,[8,4,65534,2,4],[8,4,65534,2],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 8 && p.frame[7] == 4 && p.frame[8] == 255 && p.frame[9] == 254 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_v09() {
+    let p=sma_read_gate(17,17,18,18,16909060,16909060,true,true,false,[9,3,65532,4,6],[9,3,65532,4],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 9 && p.frame[7] == 3 && p.frame[8] == 255 && p.frame[9] == 252 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_v10() {
+    let p=sma_read_gate(19,19,20,20,16909060,16909060,true,true,false,[100,4,12345,1,3],[100,4,12345,1],false,4660);
+    assert!(p.status == 2 && p.frame[0] == 18 && p.frame[1] == 52 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 100 && p.frame[7] == 4 && p.frame[8] == 48 && p.frame[9] == 57 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_v11() {
+    let p=sma_read_gate(21,22,23,23,16909060,16909060,true,true,false,[11,3,1100,1,3],[11,3,1100,1],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v12() {
+    let p=sma_read_gate(24,24,25,26,16909060,16909060,true,true,false,[12,4,1200,2,4],[12,4,1200,2],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v13() {
+    let p=sma_read_gate(27,27,28,28,16909060,16909061,true,true,false,[13,3,1300,4,6],[13,3,1300,4],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v14() {
+    let p=sma_read_gate(29,29,30,30,16909060,16909060,false,true,false,[14,4,1400,1,1],[14,4,1400,1],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v15() {
+    let p=sma_read_gate(31,31,32,32,16909060,16909060,true,false,false,[15,3,1500,2,2],[15,3,1500,2],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v16() {
+    let p=sma_read_gate(33,33,34,34,16909060,16909060,true,true,true,[16,4,1600,4,6],[16,4,1600,4],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v17() {
+    let p=sma_read_gate(35,35,36,0,16909060,16909060,true,true,false,[17,3,1700,1,3],[17,3,1700,1],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v18() {
+    let p=sma_read_gate(37,37,38,38,16909060,16909060,true,true,false,[18,3,1800,1,3],[18,4,1800,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v19() {
+    let p=sma_read_gate(39,39,40,40,16909060,16909060,true,true,false,[19,4,1900,1,3],[19,4,1901,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v20() {
+    let p=sma_read_gate(41,41,42,42,16909060,16909060,true,true,false,[20,3,20000,2,4],[20,3,20000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v21() {
+    let p=sma_read_gate(43,43,44,44,16909060,16909060,true,true,false,[21,4,2100,2,2],[22,4,2100,2],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v22() {
+    let p=sma_read_gate(45,45,46,46,16909060,16909060,true,true,false,[22,3,2200,1,3],[22,3,2200,1],true,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v23() {
+    let p=sma_read_gate(47,47,48,48,16909060,16909060,true,true,false,[23,3,2300,1,3],[23,6,2300,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v24() {
+    let p=sma_read_gate(49,49,50,50,16909060,16909060,true,true,false,[24,4,2400,4,6],[24,16,2400,4],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v25() {
+    let p=sma_read_gate(51,51,52,52,16909060,16909060,true,true,false,[25,3,2500,1,3],[25,3,2500,0],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v26() {
+    let p=sma_read_gate(53,53,54,54,16909060,16909060,true,true,false,[26,4,2600,4,6],[26,4,2600,3],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v27() {
+    let p=sma_read_gate(55,55,56,56,16909060,16909060,true,true,false,[27,3,2700,4,6],[27,3,2700,5],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v28() {
+    let p=sma_read_gate(57,57,58,58,16909060,16909060,true,true,false,[28,4,2800,1,3],[28,4,65536,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_v29() {
+    let p=sma_read_gate(59,59,60,60,16909060,16909060,true,true,false,[29,3,65534,2,4],[29,3,65535,2],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_invalid_field_unit_zero() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[0,3,1000,1,3],[0,3,1000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_invalid_field_write() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[1,6,1000,1,3],[1,6,1000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_invalid_field_width() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[1,3,1000,1,6],[1,3,1000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_invalid_field_wrap() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[1,3,65535,2,4],[1,3,65535,2],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_invalid_field_kind() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[1,3,1000,1,0],[1,3,1000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_missing_expected_profile() {
+    let p=sma_read_gate(0,1,2,2,16909060,16909060,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_missing_expected_device() {
+    let p=sma_read_gate(1,1,0,2,16909060,16909060,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_missing_expected_firmware() {
+    let p=sma_read_gate(1,1,2,2,0,16909060,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_unknown_release_not_admitted() {
+    let p=sma_read_gate(1,1,2,2,17107462,17107462,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_experimental_not_admitted() {
+    let p=sma_read_gate(1,1,2,2,17107457,17107457,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_bad_bcd_not_admitted() {
+    let p=sma_read_gate(1,1,2,2,168102404,168102404,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,4660);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_invalid_before_gate() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,false,true,false,[1,3,1000,1,3],[1,3,1000,1],true,4660);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_transaction_max() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,65535);
+    assert!(p.status == 2 && p.frame[0] == 255 && p.frame[1] == 255 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 1 && p.frame[7] == 3 && p.frame[8] == 3 && p.frame[9] == 232 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_transaction_zero() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[1,3,1000,1,3],[1,3,1000,1],false,0);
+    assert!(p.status == 2 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 1 && p.frame[7] == 3 && p.frame[8] == 3 && p.frame[9] == 232 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_0() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[32,4,14422,1,1],[32,4,14422,1],false,5053);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_1() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[106,4,55177,2,2],[106,4,55177,3],false,3137);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_2() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[77,4,41662,1,3],[77,4,41662,1],false,60165);
+    assert!(p.status == 2 && p.frame[0] == 235 && p.frame[1] == 5 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 77 && p.frame[7] == 4 && p.frame[8] == 162 && p.frame[9] == 190 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_3() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[114,4,10880,2,4],[114,4,10880,2],false,62473);
+    assert!(p.status == 2 && p.frame[0] == 244 && p.frame[1] == 9 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 114 && p.frame[7] == 4 && p.frame[8] == 42 && p.frame[9] == 128 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_4() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[185,4,44035,2,5],[185,4,44035,2],false,43853);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_5() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[190,4,54197,4,6],[190,4,54197,5],false,54481);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_6() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[50,4,65166,1,1],[50,4,65166,1],false,29845);
+    assert!(p.status == 2 && p.frame[0] == 116 && p.frame[1] == 149 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 50 && p.frame[7] == 4 && p.frame[8] == 254 && p.frame[9] == 142 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_7() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[76,4,26531,2,2],[76,4,26531,2],false,52889);
+    assert!(p.status == 2 && p.frame[0] == 206 && p.frame[1] == 153 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 76 && p.frame[7] == 4 && p.frame[8] == 103 && p.frame[9] == 163 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_8() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[204,4,12278,1,3],[204,4,12278,1],false,26333);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_9() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[96,4,1323,2,4],[96,4,1323,3],false,353);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_10() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[11,4,38738,2,5],[11,4,38738,2],false,41509);
+    assert!(p.status == 2 && p.frame[0] == 162 && p.frame[1] == 37 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 11 && p.frame[7] == 4 && p.frame[8] == 151 && p.frame[9] == 82 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_11() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[241,4,53144,4,6],[241,4,53144,4],false,36137);
+    assert!(p.status == 2 && p.frame[0] == 141 && p.frame[1] == 41 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 241 && p.frame[7] == 4 && p.frame[8] == 207 && p.frame[9] == 152 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_oracle_12() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[212,4,47558,1,1],[212,4,47558,1],false,18029);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_13() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[177,4,41457,2,2],[177,4,41457,3],false,37361);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_14() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[80,4,21038,1,3],[80,4,21038,1],false,29621);
+    assert!(p.status == 2 && p.frame[0] == 115 && p.frame[1] == 181 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 80 && p.frame[7] == 4 && p.frame[8] == 82 && p.frame[9] == 46 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_15() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[192,4,15812,2,4],[192,4,15812,2],false,12217);
+    assert!(p.status == 2 && p.frame[0] == 47 && p.frame[1] == 185 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 192 && p.frame[7] == 4 && p.frame[8] == 61 && p.frame[9] == 196 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_16() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[67,4,37068,2,5],[67,4,37068,2],false,18941);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_17() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[102,4,15288,4,6],[102,4,15288,5],false,34433);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_18() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[80,4,18942,1,1],[80,4,18942,1],false,59717);
+    assert!(p.status == 2 && p.frame[0] == 233 && p.frame[1] == 69 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 80 && p.frame[7] == 4 && p.frame[8] == 73 && p.frame[9] == 254 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_19() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[177,4,51547,2,2],[177,4,51547,2],false,46665);
+    assert!(p.status == 2 && p.frame[0] == 182 && p.frame[1] == 73 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 177 && p.frame[7] == 4 && p.frame[8] == 201 && p.frame[9] == 91 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_20() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[162,4,59750,1,3],[162,4,59750,1],false,29069);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_21() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[211,4,21485,2,4],[211,4,21485,3],false,57105);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_22() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[105,4,54335,2,5],[105,4,54335,2],false,725);
+    assert!(p.status == 2 && p.frame[0] == 2 && p.frame[1] == 213 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 105 && p.frame[7] == 4 && p.frame[8] == 212 && p.frame[9] == 63 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_23() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[226,4,21405,4,6],[226,4,21405,4],false,8409);
+    assert!(p.status == 2 && p.frame[0] == 32 && p.frame[1] == 217 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 226 && p.frame[7] == 4 && p.frame[8] == 83 && p.frame[9] == 157 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_oracle_24() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[79,4,36662,1,1],[79,4,36662,1],false,48413);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_25() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[123,4,36219,2,2],[123,4,36219,3],false,39841);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_26() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[54,4,54686,1,3],[54,4,54686,1],false,49253);
+    assert!(p.status == 2 && p.frame[0] == 192 && p.frame[1] == 101 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 54 && p.frame[7] == 4 && p.frame[8] == 213 && p.frame[9] == 158 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_27() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[241,4,51836,2,4],[241,4,51836,2],false,28521);
+    assert!(p.status == 2 && p.frame[0] == 111 && p.frame[1] == 105 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 241 && p.frame[7] == 4 && p.frame[8] == 202 && p.frame[9] == 124 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_28() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[99,4,23025,2,5],[99,4,23025,2],false,11437);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_29() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[138,4,36870,4,6],[138,4,36870,5],false,48177);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_30() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[184,4,26990,1,1],[184,4,26990,1],false,8693);
+    assert!(p.status == 2 && p.frame[0] == 33 && p.frame[1] == 245 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 184 && p.frame[7] == 4 && p.frame[8] == 105 && p.frame[9] == 110 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_31() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[240,4,15903,2,2],[240,4,15903,2],false,41465);
+    assert!(p.status == 2 && p.frame[0] == 161 && p.frame[1] == 249 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 240 && p.frame[7] == 4 && p.frame[8] == 62 && p.frame[9] == 31 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_32() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[211,4,63190,1,3],[211,4,63190,1],false,49213);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_33() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[215,4,51963,2,4],[215,4,51963,3],false,16577);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_34() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[227,4,61976,2,5],[227,4,61976,2],false,10117);
+    assert!(p.status == 2 && p.frame[0] == 39 && p.frame[1] == 133 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 227 && p.frame[7] == 4 && p.frame[8] == 242 && p.frame[9] == 24 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_35() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[215,4,57654,4,6],[215,4,57654,4],false,47241);
+    assert!(p.status == 2 && p.frame[0] == 184 && p.frame[1] == 137 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 215 && p.frame[7] == 4 && p.frame[8] == 225 && p.frame[9] == 54 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_oracle_36() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[202,4,47270,1,1],[202,4,47270,1],false,30669);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_37() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[62,4,20167,2,2],[62,4,20167,3],false,10577);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_38() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[82,4,11534,1,3],[82,4,11534,1],false,53525);
+    assert!(p.status == 2 && p.frame[0] == 209 && p.frame[1] == 21 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 82 && p.frame[7] == 4 && p.frame[8] == 45 && p.frame[9] == 14 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_39() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[222,4,6441,2,4],[222,4,6441,2],false,45849);
+    assert!(p.status == 2 && p.frame[0] == 179 && p.frame[1] == 25 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 222 && p.frame[7] == 4 && p.frame[8] == 25 && p.frame[9] == 41 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_40() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[86,4,45153,2,5],[86,4,45153,2],false,21341);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_41() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[198,4,55728,4,6],[198,4,55728,5],false,30177);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_42() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[244,4,23774,1,1],[244,4,23774,1],false,7845);
+    assert!(p.status == 2 && p.frame[0] == 30 && p.frame[1] == 165 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 244 && p.frame[7] == 4 && p.frame[8] == 92 && p.frame[9] == 222 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_43() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[239,4,10795,2,2],[239,4,10795,2],false,37289);
+    assert!(p.status == 2 && p.frame[0] == 145 && p.frame[1] == 169 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 239 && p.frame[7] == 4 && p.frame[8] == 42 && p.frame[9] == 43 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_44() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[194,4,22598,1,3],[194,4,22598,1],false,21229);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_45() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[67,4,22134,2,4],[67,4,22134,3],false,9841);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_46() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[227,4,42860,2,5],[227,4,42860,2],false,4149);
+    assert!(p.status == 2 && p.frame[0] == 16 && p.frame[1] == 53 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 227 && p.frame[7] == 4 && p.frame[8] == 167 && p.frame[9] == 108 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_47() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[86,4,51314,4,6],[86,4,51314,4],false,21561);
+    assert!(p.status == 2 && p.frame[0] == 84 && p.frame[1] == 57 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 86 && p.frame[7] == 4 && p.frame[8] == 200 && p.frame[9] == 114 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_oracle_48() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[183,4,13846,1,1],[183,4,13846,1],false,30333);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_49() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[88,4,21939,2,2],[88,4,21939,3],false,15105);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_50() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[58,4,22654,1,3],[58,4,22654,1],false,42437);
+    assert!(p.status == 2 && p.frame[0] == 165 && p.frame[1] == 197 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 58 && p.frame[7] == 4 && p.frame[8] == 88 && p.frame[9] == 126 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_51() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[24,4,38280,2,4],[24,4,38280,2],false,64201);
+    assert!(p.status == 2 && p.frame[0] == 250 && p.frame[1] == 201 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 24 && p.frame[7] == 4 && p.frame[8] == 149 && p.frame[9] == 136 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_52() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[160,4,62539,2,5],[160,4,62539,2],false,48653);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_53() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[47,4,50076,4,6],[47,4,50076,5],false,45969);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_54() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[151,4,9294,1,1],[151,4,9294,1],false,57173);
+    assert!(p.status == 2 && p.frame[0] == 223 && p.frame[1] == 85 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 151 && p.frame[7] == 4 && p.frame[8] == 36 && p.frame[9] == 78 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_55() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[243,4,58622,2,2],[243,4,58622,2],false,34137);
+    assert!(p.status == 2 && p.frame[0] == 133 && p.frame[1] == 89 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 243 && p.frame[7] == 4 && p.frame[8] == 228 && p.frame[9] == 254 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_56() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[247,4,3510,1,3],[247,4,3510,1],false,10653);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_57() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[128,4,15803,2,4],[128,4,15803,3],false,36897);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_58() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[38,4,6666,2,5],[38,4,6666,2],false,48357);
+    assert!(p.status == 2 && p.frame[0] == 188 && p.frame[1] == 229 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 38 && p.frame[7] == 4 && p.frame[8] == 26 && p.frame[9] == 10 && p.frame[10] == 0 && p.frame[11] == 2);
+}
+
+#[test]
+fn read_gate_oracle_59() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[56,4,41724,4,6],[56,4,41724,4],false,62441);
+    assert!(p.status == 2 && p.frame[0] == 243 && p.frame[1] == 233 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 56 && p.frame[7] == 4 && p.frame[8] == 162 && p.frame[9] == 252 && p.frame[10] == 0 && p.frame[11] == 4);
+}
+
+#[test]
+fn read_gate_oracle_60() {
+    let p=sma_read_gate(1,1,2,0,16909060,16909060,true,true,false,[53,4,1926,1,1],[53,4,1926,1],false,47405);
+    assert!(p.status == 1 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_61() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[154,4,15711,2,2],[154,4,15711,3],false,53425);
+    assert!(p.status == 0 && p.frame[0] == 0 && p.frame[1] == 0 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 0 && p.frame[6] == 0 && p.frame[7] == 0 && p.frame[8] == 0 && p.frame[9] == 0 && p.frame[10] == 0 && p.frame[11] == 0);
+}
+
+#[test]
+fn read_gate_oracle_62() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[49,4,22510,1,3],[49,4,22510,1],false,15989);
+    assert!(p.status == 2 && p.frame[0] == 62 && p.frame[1] == 117 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 49 && p.frame[7] == 4 && p.frame[8] == 87 && p.frame[9] == 238 && p.frame[10] == 0 && p.frame[11] == 1);
+}
+
+#[test]
+fn read_gate_oracle_63() {
+    let p=sma_read_gate(1,1,2,2,16909060,16909060,true,true,false,[181,4,16026,2,4],[181,4,16026,2],false,18041);
+    assert!(p.status == 2 && p.frame[0] == 70 && p.frame[1] == 121 && p.frame[2] == 0 && p.frame[3] == 0 && p.frame[4] == 0 && p.frame[5] == 6 && p.frame[6] == 181 && p.frame[7] == 4 && p.frame[8] == 62 && p.frame[9] == 154 && p.frame[10] == 0 && p.frame[11] == 2);
+}

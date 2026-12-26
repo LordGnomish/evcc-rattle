@@ -219,3 +219,16 @@ rattle_binary(
     srcs = ["src/sma_main.rt"],
     deps = [":sma_word", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "sma_read_gate",
+    root = "src/sma_read_gate.rt",
+    srcs = ["src/sma_read_gate.rt"],
+    deps = [":sma_word", "@rattle//library/std"],
+)
+
+rattle_test(
+    name = "sma_read_gate_test",
+    size = "small",
+    crate = ":sma_read_gate",
+)
