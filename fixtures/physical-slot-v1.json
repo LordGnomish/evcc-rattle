@@ -1,0 +1,5648 @@
+{
+  "schema": 1,
+  "scope": "Synthetic one-slot acceptance under independently trusted instantaneous peak, phase background, voltage/PF, and efficiency bounds. AC battery terminal energy is not metered grid energy. No actuation.",
+  "cases": [
+    {
+      "name": "charge_feasible_floor_and_ceil",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 2540,
+        "soc_upper_wh": 2671,
+        "phase_current_upper_ma": [
+          515,
+          930,
+          1280
+        ]
+      }
+    },
+    {
+      "name": "discharge_feasible_ceil_and_floor",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 1332,
+        "soc_upper_wh": 1468,
+        "phase_current_upper_ma": [
+          515,
+          930,
+          1280
+        ]
+      }
+    },
+    {
+      "name": "zero_energy_background_only",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          0,
+          0,
+          0
+        ],
+        "peak_w": [
+          0,
+          0,
+          0
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 2000,
+        "soc_upper_wh": 2100,
+        "phase_current_upper_ma": [
+          10,
+          20,
+          30
+        ]
+      }
+    },
+    {
+      "name": "maximum_integer_products_and_boundaries",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          100000,
+          100000,
+          100000
+        ],
+        "peak_w": [
+          100000,
+          100000,
+          100000
+        ],
+        "voltage_mv": [
+          300000,
+          300000,
+          300000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          1000000,
+          1000000,
+          1000000
+        ],
+        "background_upper_ma": [
+          666666,
+          666666,
+          666666
+        ],
+        "initial_soc_lower_wh": 9700000,
+        "initial_soc_upper_wh": 9700000,
+        "reserve_wh": 0,
+        "capacity_wh": 10000000,
+        "eta_min_permille": 1000,
+        "eta_max_permille": 1000
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10000000,
+        "soc_upper_wh": 10000000,
+        "phase_current_upper_ma": [
+          1000000,
+          1000000,
+          1000000
+        ]
+      }
+    },
+    {
+      "name": "inconsistent_energy_duration_peak",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          102,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "negative_energy",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          -1,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "energy_above_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          100001,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "negative_peak",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          -1,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "peak_above_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          100001,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "duration_zero",
+      "input": {
+        "mode": 1,
+        "duration_s": 0,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "duration_above_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3601,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "invalid_mode",
+      "input": {
+        "mode": 0,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "malformed_element_array",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "voltage_below_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          99999,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "power_factor_below_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          0,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "negative_phase_limit",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          -1,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "background_above_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          1000001
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "capacity_above_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000001,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "efficiency_below_bound",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 0,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "reversed_efficiency_interval",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 951,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "reversed_initial_soc_interval",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2101,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "initial_soc_outside_enclosure",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 400,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "zero_capacity",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 0,
+        "initial_soc_upper_wh": 0,
+        "reserve_wh": 0,
+        "capacity_wh": 0,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "invalid_before_gate",
+      "input": {
+        "mode": 1,
+        "duration_s": 0,
+        "fresh": false,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 0,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "stale_blocked",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": false,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 1,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "owner_hold_blocked",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": true,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 1,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "grid_disconnected_blocked",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": false,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 1,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "single_writer_false_blocked",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": false,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 1,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "blocked_precedes_current_and_soc_unsafe",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": false,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          0,
+          0,
+          0
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 2500,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 1,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "phase_current_unsafe",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          514,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "charge_final_soc_unsafe",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 2600,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "discharge_final_soc_unsafe",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 1000,
+        "initial_soc_upper_wh": 1100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "low_pf_blocks",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "background_alone_blocks",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          0,
+          0,
+          0
+        ],
+        "peak_w": [
+          0,
+          0,
+          0
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          2001,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 900,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "max_discharge_underflow",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          101,
+          200,
+          300
+        ],
+        "peak_w": [
+          101,
+          200,
+          300
+        ],
+        "voltage_mv": [
+          200000,
+          220000,
+          240000
+        ],
+        "pf_permille": [
+          1000,
+          1000,
+          1000
+        ],
+        "phase_limit_ma": [
+          2000,
+          2000,
+          2000
+        ],
+        "background_upper_ma": [
+          10,
+          20,
+          30
+        ],
+        "initial_soc_lower_wh": 2000,
+        "initial_soc_upper_wh": 2100,
+        "reserve_wh": 500,
+        "capacity_wh": 10000,
+        "eta_min_permille": 1,
+        "eta_max_permille": 950
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_00",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          108,
+          13,
+          21
+        ],
+        "peak_w": [
+          2923,
+          206,
+          1397
+        ],
+        "voltage_mv": [
+          203095,
+          237500,
+          252242
+        ],
+        "pf_permille": [
+          877,
+          788,
+          988
+        ],
+        "phase_limit_ma": [
+          13548,
+          18971,
+          3038
+        ],
+        "background_upper_ma": [
+          1487,
+          954,
+          793
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 11000,
+        "eta_min_permille": 702,
+        "eta_max_permille": 866
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_01",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          1408,
+          734,
+          2867
+        ],
+        "peak_w": [
+          3282,
+          1545,
+          3572
+        ],
+        "voltage_mv": [
+          188482,
+          235821,
+          253875
+        ],
+        "pf_permille": [
+          987,
+          968,
+          754
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1638,
+          3813,
+          1584
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 795,
+        "eta_max_permille": 897
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 3699,
+        "soc_upper_wh": 4916,
+        "phase_current_upper_ma": [
+          19281,
+          10582,
+          20245
+        ]
+      }
+    },
+    {
+      "name": "oracle_02",
+      "input": {
+        "mode": 1,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          97,
+          522,
+          5
+        ],
+        "peak_w": [
+          676,
+          3507,
+          182
+        ],
+        "voltage_mv": [
+          197361,
+          218696,
+          189677
+        ],
+        "pf_permille": [
+          754,
+          785,
+          935
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1920,
+          1335,
+          4450
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 868,
+        "eta_max_permille": 965
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10541,
+        "soc_upper_wh": 11103,
+        "phase_current_upper_ma": [
+          6463,
+          21763,
+          5477
+        ]
+      }
+    },
+    {
+      "name": "oracle_03",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          158,
+          594,
+          815
+        ],
+        "peak_w": [
+          806,
+          3661,
+          2088
+        ],
+        "voltage_mv": [
+          257593,
+          204219,
+          267881
+        ],
+        "pf_permille": [
+          987,
+          740,
+          844
+        ],
+        "phase_limit_ma": [
+          10483,
+          19318,
+          16381
+        ],
+        "background_upper_ma": [
+          2522,
+          4577,
+          4484
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 870,
+        "eta_max_permille": 930
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_04",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          195,
+          699,
+          326
+        ],
+        "peak_w": [
+          2113,
+          2572,
+          3579
+        ],
+        "voltage_mv": [
+          222353,
+          261614,
+          184052
+        ],
+        "pf_permille": [
+          797,
+          776,
+          929
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1957,
+          2216,
+          4623
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 874,
+        "eta_max_permille": 957
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 11066,
+        "soc_upper_wh": 11668,
+        "phase_current_upper_ma": [
+          13881,
+          14886,
+          25555
+        ]
+      }
+    },
+    {
+      "name": "oracle_05",
+      "input": {
+        "mode": 2,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          32,
+          117,
+          34
+        ],
+        "peak_w": [
+          1675,
+          1806,
+          1141
+        ],
+        "voltage_mv": [
+          235375,
+          180959,
+          257097
+        ],
+        "pf_permille": [
+          757,
+          900,
+          959
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2015,
+          3562,
+          3713
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 877,
+        "eta_max_permille": 892
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_06",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          832,
+          0,
+          1108
+        ],
+        "peak_w": [
+          3493,
+          1632,
+          2239
+        ],
+        "voltage_mv": [
+          191035,
+          227183,
+          211894
+        ],
+        "pf_permille": [
+          890,
+          769,
+          797
+        ],
+        "phase_limit_ma": [
+          14446,
+          19381,
+          5488
+        ],
+        "background_upper_ma": [
+          3369,
+          1308,
+          1003
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 730,
+        "eta_max_permille": 836
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_07",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          381,
+          712,
+          9
+        ],
+        "peak_w": [
+          3396,
+          2899,
+          1238
+        ],
+        "voltage_mv": [
+          212041,
+          217656,
+          252223
+        ],
+        "pf_permille": [
+          992,
+          835,
+          812
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          432,
+          2455,
+          4690
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 894,
+        "eta_max_permille": 905
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 8767,
+        "soc_upper_wh": 9283,
+        "phase_current_upper_ma": [
+          16577,
+          18407,
+          10735
+        ]
+      }
+    },
+    {
+      "name": "oracle_08",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          644,
+          162,
+          177
+        ],
+        "peak_w": [
+          646,
+          2189,
+          712
+        ],
+        "voltage_mv": [
+          226393,
+          202231,
+          224632
+        ],
+        "pf_permille": [
+          832,
+          978,
+          921
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4778,
+          4121,
+          204
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 893,
+        "eta_max_permille": 979
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10877,
+        "soc_upper_wh": 11463,
+        "phase_current_upper_ma": [
+          8208,
+          15189,
+          3646
+        ]
+      }
+    },
+    {
+      "name": "oracle_09",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          600,
+          130,
+          762
+        ],
+        "peak_w": [
+          2808,
+          2391,
+          3402
+        ],
+        "voltage_mv": [
+          206052,
+          241419,
+          262810
+        ],
+        "pf_permille": [
+          898,
+          838,
+          815
+        ],
+        "phase_limit_ma": [
+          2285,
+          6120,
+          5575
+        ],
+        "background_upper_ma": [
+          4164,
+          2219,
+          4470
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 850,
+        "eta_max_permille": 896
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_10",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          167,
+          142,
+          10
+        ],
+        "peak_w": [
+          2763,
+          3054,
+          469
+        ],
+        "voltage_mv": [
+          268324,
+          241710,
+          208721
+        ],
+        "pf_permille": [
+          928,
+          752,
+          993
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2663,
+          1554,
+          2689
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 850,
+        "eta_max_permille": 871
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10271,
+        "soc_upper_wh": 10778,
+        "phase_current_upper_ma": [
+          13760,
+          18356,
+          4952
+        ]
+      }
+    },
+    {
+      "name": "oracle_11",
+      "input": {
+        "mode": 2,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          68,
+          178,
+          276
+        ],
+        "peak_w": [
+          1989,
+          896,
+          2687
+        ],
+        "voltage_mv": [
+          218744,
+          241539,
+          217103
+        ],
+        "pf_permille": [
+          838,
+          788,
+          766
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          921,
+          1732,
+          1107
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 830,
+        "eta_max_permille": 917
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9371,
+        "soc_upper_wh": 9931,
+        "phase_current_upper_ma": [
+          11772,
+          6440,
+          17265
+        ]
+      }
+    },
+    {
+      "name": "oracle_12",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          44,
+          12,
+          2
+        ],
+        "peak_w": [
+          2447,
+          1154,
+          25
+        ],
+        "voltage_mv": [
+          193203,
+          256762,
+          249434
+        ],
+        "pf_permille": [
+          913,
+          835,
+          723
+        ],
+        "phase_limit_ma": [
+          16128,
+          1983,
+          14034
+        ],
+        "background_upper_ma": [
+          131,
+          2206,
+          1205
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 897,
+        "eta_max_permille": 957
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_13",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          224,
+          482,
+          538
+        ],
+        "peak_w": [
+          3718,
+          1037,
+          3400
+        ],
+        "voltage_mv": [
+          182325,
+          214138,
+          248449
+        ],
+        "pf_permille": [
+          733,
+          996,
+          743
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          986,
+          1353,
+          3532
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 782,
+        "eta_max_permille": 919
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 8409,
+        "soc_upper_wh": 9147,
+        "phase_current_upper_ma": [
+          28807,
+          6216,
+          21951
+        ]
+      }
+    },
+    {
+      "name": "oracle_14",
+      "input": {
+        "mode": 1,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          48,
+          100,
+          503
+        ],
+        "peak_w": [
+          1176,
+          471,
+          2922
+        ],
+        "voltage_mv": [
+          241120,
+          255874,
+          181655
+        ],
+        "pf_permille": [
+          946,
+          795,
+          726
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1332,
+          2323,
+          3654
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 842,
+        "eta_max_permille": 868
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_15",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          1946,
+          702,
+          1385
+        ],
+        "peak_w": [
+          2170,
+          2897,
+          3932
+        ],
+        "voltage_mv": [
+          189010,
+          188040,
+          248655
+        ],
+        "pf_permille": [
+          983,
+          892,
+          816
+        ],
+        "phase_limit_ma": [
+          18487,
+          10858,
+          12193
+        ],
+        "background_upper_ma": [
+          4982,
+          4981,
+          1592
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 826,
+        "eta_max_permille": 921
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_16",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          867,
+          520,
+          84
+        ],
+        "peak_w": [
+          1797,
+          1600,
+          1695
+        ],
+        "voltage_mv": [
+          184439,
+          209353,
+          257708
+        ],
+        "pf_permille": [
+          997,
+          796,
+          877
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1433,
+          2620,
+          1483
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 738,
+        "eta_max_permille": 886
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 11085,
+        "soc_upper_wh": 11804,
+        "phase_current_upper_ma": [
+          11206,
+          12222,
+          8983
+        ]
+      }
+    },
+    {
+      "name": "oracle_17",
+      "input": {
+        "mode": 2,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          20,
+          41,
+          48
+        ],
+        "peak_w": [
+          687,
+          1570,
+          3001
+        ],
+        "voltage_mv": [
+          234430,
+          186281,
+          193375
+        ],
+        "pf_permille": [
+          808,
+          876,
+          745
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          3315,
+          4398,
+          4645
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 801,
+        "eta_max_permille": 928
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9863,
+        "soc_upper_wh": 10383,
+        "phase_current_upper_ma": [
+          6942,
+          14020,
+          25476
+        ]
+      }
+    },
+    {
+      "name": "oracle_18",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          1438,
+          315,
+          24
+        ],
+        "peak_w": [
+          3273,
+          1876,
+          3395
+        ],
+        "voltage_mv": [
+          250814,
+          207945,
+          228007
+        ],
+        "pf_permille": [
+          824,
+          853,
+          851
+        ],
+        "phase_limit_ma": [
+          8354,
+          4121,
+          17636
+        ],
+        "background_upper_ma": [
+          4861,
+          768,
+          1431
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 750,
+        "eta_max_permille": 992
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_19",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          8,
+          38,
+          394
+        ],
+        "peak_w": [
+          184,
+          1975,
+          3306
+        ],
+        "voltage_mv": [
+          218297,
+          262743,
+          253872
+        ],
+        "pf_permille": [
+          956,
+          822,
+          996
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4836,
+          3435,
+          3654
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 883,
+        "eta_max_permille": 925
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9501,
+        "soc_upper_wh": 10025,
+        "phase_current_upper_ma": [
+          5718,
+          12580,
+          16729
+        ]
+      }
+    },
+    {
+      "name": "oracle_20",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          275,
+          38,
+          619
+        ],
+        "peak_w": [
+          3770,
+          3057,
+          1148
+        ],
+        "voltage_mv": [
+          261974,
+          200549,
+          228377
+        ],
+        "pf_permille": [
+          866,
+          700,
+          900
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1702,
+          4805,
+          32
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 793,
+        "eta_max_permille": 899
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10739,
+        "soc_upper_wh": 11338,
+        "phase_current_upper_ma": [
+          18320,
+          26581,
+          5618
+        ]
+      }
+    },
+    {
+      "name": "oracle_21",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          77,
+          62,
+          703
+        ],
+        "peak_w": [
+          1516,
+          379,
+          2814
+        ],
+        "voltage_mv": [
+          266832,
+          191415,
+          188690
+        ],
+        "pf_permille": [
+          940,
+          861,
+          706
+        ],
+        "phase_limit_ma": [
+          11569,
+          4860,
+          7435
+        ],
+        "background_upper_ma": [
+          4040,
+          1303,
+          3586
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 838,
+        "eta_max_permille": 978
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_22",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          136,
+          27,
+          176
+        ],
+        "peak_w": [
+          2671,
+          1730,
+          2713
+        ],
+        "voltage_mv": [
+          180437,
+          214676,
+          248306
+        ],
+        "pf_permille": [
+          995,
+          887,
+          981
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4875,
+          566,
+          4677
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 819,
+        "eta_max_permille": 848
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10277,
+        "soc_upper_wh": 10788,
+        "phase_current_upper_ma": [
+          19753,
+          9652,
+          15815
+        ]
+      }
+    },
+    {
+      "name": "oracle_23",
+      "input": {
+        "mode": 2,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          377,
+          825,
+          128
+        ],
+        "peak_w": [
+          1449,
+          2868,
+          2403
+        ],
+        "voltage_mv": [
+          244606,
+          203993,
+          212627
+        ],
+        "pf_permille": [
+          966,
+          732,
+          773
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4469,
+          176,
+          4911
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 859,
+        "eta_max_permille": 940
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 8451,
+        "soc_upper_wh": 9086,
+        "phase_current_upper_ma": [
+          10602,
+          19383,
+          19532
+        ]
+      }
+    },
+    {
+      "name": "oracle_24",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          28,
+          133,
+          140
+        ],
+        "peak_w": [
+          1683,
+          2934,
+          1789
+        ],
+        "voltage_mv": [
+          239693,
+          211833,
+          234775
+        ],
+        "pf_permille": [
+          810,
+          957,
+          757
+        ],
+        "phase_limit_ma": [
+          5076,
+          15075,
+          15014
+        ],
+        "background_upper_ma": [
+          167,
+          2802,
+          3953
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 705,
+        "eta_max_permille": 873
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_25",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          1555,
+          252,
+          21
+        ],
+        "peak_w": [
+          2586,
+          913,
+          604
+        ],
+        "voltage_mv": [
+          196590,
+          236480,
+          258617
+        ],
+        "pf_permille": [
+          950,
+          990,
+          839
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2078,
+          3725,
+          4440
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 712,
+        "eta_max_permille": 751
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_26",
+      "input": {
+        "mode": 1,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          289,
+          60,
+          71
+        ],
+        "peak_w": [
+          2924,
+          1051,
+          1118
+        ],
+        "voltage_mv": [
+          239987,
+          266441,
+          235254
+        ],
+        "pf_permille": [
+          715,
+          921,
+          948
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4560,
+          2703,
+          90
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 878,
+        "eta_max_permille": 998
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10368,
+        "soc_upper_wh": 10920,
+        "phase_current_upper_ma": [
+          21601,
+          6986,
+          5103
+        ]
+      }
+    },
+    {
+      "name": "oracle_27",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          844,
+          550,
+          268
+        ],
+        "peak_w": [
+          3566,
+          853,
+          1232
+        ],
+        "voltage_mv": [
+          221838,
+          240773,
+          242904
+        ],
+        "pf_permille": [
+          848,
+          779,
+          927
+        ],
+        "phase_limit_ma": [
+          5467,
+          14846,
+          12069
+        ],
+        "background_upper_ma": [
+          2554,
+          2409,
+          3780
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 725,
+        "eta_max_permille": 904
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_28",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          66,
+          16,
+          428
+        ],
+        "peak_w": [
+          521,
+          116,
+          931
+        ],
+        "voltage_mv": [
+          193008,
+          234635,
+          254829
+        ],
+        "pf_permille": [
+          835,
+          886,
+          922
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          477,
+          3024,
+          1079
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 876,
+        "eta_max_permille": 969
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10446,
+        "soc_upper_wh": 10995,
+        "phase_current_upper_ma": [
+          3710,
+          3582,
+          5042
+        ]
+      }
+    },
+    {
+      "name": "oracle_29",
+      "input": {
+        "mode": 2,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          172,
+          149,
+          90
+        ],
+        "peak_w": [
+          2387,
+          3382,
+          2077
+        ],
+        "voltage_mv": [
+          225682,
+          254954,
+          195564
+        ],
+        "pf_permille": [
+          713,
+          891,
+          966
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          3919,
+          4626,
+          1057
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 851,
+        "eta_max_permille": 944
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9517,
+        "soc_upper_wh": 10065,
+        "phase_current_upper_ma": [
+          18754,
+          19514,
+          12052
+        ]
+      }
+    },
+    {
+      "name": "oracle_30",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          369,
+          302,
+          76
+        ],
+        "peak_w": [
+          1837,
+          1160,
+          999
+        ],
+        "voltage_mv": [
+          237198,
+          246162,
+          242014
+        ],
+        "pf_permille": [
+          734,
+          754,
+          844
+        ],
+        "phase_limit_ma": [
+          630,
+          3165,
+          4216
+        ],
+        "background_upper_ma": [
+          3505,
+          636,
+          2779
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 809,
+        "eta_max_permille": 915
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_31",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          49,
+          87,
+          511
+        ],
+        "peak_w": [
+          3244,
+          635,
+          2814
+        ],
+        "voltage_mv": [
+          235406,
+          221505,
+          199526
+        ],
+        "pf_permille": [
+          837,
+          706,
+          736
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          3296,
+          919,
+          2642
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 709,
+        "eta_max_permille": 837
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9087,
+        "soc_upper_wh": 9728,
+        "phase_current_upper_ma": [
+          19761,
+          4980,
+          21805
+        ]
+      }
+    },
+    {
+      "name": "oracle_32",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          3019,
+          748,
+          1383
+        ],
+        "peak_w": [
+          3054,
+          821,
+          1712
+        ],
+        "voltage_mv": [
+          186423,
+          212232,
+          251256
+        ],
+        "pf_permille": [
+          759,
+          729,
+          893
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          3794,
+          4201,
+          2996
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 894,
+        "eta_max_permille": 926
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 14604,
+        "soc_upper_wh": 15269,
+        "phase_current_upper_ma": [
+          25378,
+          9508,
+          10627
+        ]
+      }
+    },
+    {
+      "name": "oracle_33",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          507,
+          260,
+          493
+        ],
+        "peak_w": [
+          3872,
+          3999,
+          2002
+        ],
+        "voltage_mv": [
+          264028,
+          260470,
+          185260
+        ],
+        "pf_permille": [
+          769,
+          945,
+          802
+        ],
+        "phase_limit_ma": [
+          11221,
+          10000,
+          15343
+        ],
+        "background_upper_ma": [
+          724,
+          3299,
+          4086
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 778,
+        "eta_max_permille": 926
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_34",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          51,
+          55,
+          84
+        ],
+        "peak_w": [
+          2099,
+          758,
+          2269
+        ],
+        "voltage_mv": [
+          198592,
+          219241,
+          253907
+        ],
+        "pf_permille": [
+          887,
+          788,
+          942
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          3671,
+          274,
+          4329
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 787,
+        "eta_max_permille": 840
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10149,
+        "soc_upper_wh": 10660,
+        "phase_current_upper_ma": [
+          15587,
+          4662,
+          13816
+        ]
+      }
+    },
+    {
+      "name": "oracle_35",
+      "input": {
+        "mode": 2,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          115,
+          206,
+          120
+        ],
+        "peak_w": [
+          941,
+          2824,
+          839
+        ],
+        "voltage_mv": [
+          197328,
+          188099,
+          266559
+        ],
+        "pf_permille": [
+          965,
+          988,
+          747
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          3281,
+          1324,
+          4355
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 11000,
+        "eta_min_permille": 804,
+        "eta_max_permille": 978
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_36",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          132,
+          92,
+          12
+        ],
+        "peak_w": [
+          2519,
+          1226,
+          161
+        ],
+        "voltage_mv": [
+          255023,
+          266910,
+          207102
+        ],
+        "pf_permille": [
+          915,
+          938,
+          804
+        ],
+        "phase_limit_ma": [
+          904,
+          13799,
+          17754
+        ],
+        "background_upper_ma": [
+          75,
+          2006,
+          3797
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 724,
+        "eta_max_permille": 811
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_37",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          2072,
+          10,
+          137
+        ],
+        "peak_w": [
+          3214,
+          53,
+          3664
+        ],
+        "voltage_mv": [
+          257915,
+          233331,
+          211986
+        ],
+        "pf_permille": [
+          727,
+          721,
+          950
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2538,
+          1089,
+          3156
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 744,
+        "eta_max_permille": 890
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 7017,
+        "soc_upper_wh": 8007,
+        "phase_current_upper_ma": [
+          19679,
+          1405,
+          21350
+        ]
+      }
+    },
+    {
+      "name": "oracle_38",
+      "input": {
+        "mode": 1,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          205,
+          260,
+          191
+        ],
+        "peak_w": [
+          2368,
+          1375,
+          1106
+        ],
+        "voltage_mv": [
+          198035,
+          189003,
+          253190
+        ],
+        "pf_permille": [
+          923,
+          721,
+          826
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1604,
+          3739,
+          1366
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 895,
+        "eta_max_permille": 927
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10587,
+        "soc_upper_wh": 11109,
+        "phase_current_upper_ma": [
+          14560,
+          13830,
+          6655
+        ]
+      }
+    },
+    {
+      "name": "oracle_39",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          991,
+          32,
+          685
+        ],
+        "peak_w": [
+          3842,
+          1177,
+          2788
+        ],
+        "voltage_mv": [
+          232214,
+          193336,
+          243445
+        ],
+        "pf_permille": [
+          758,
+          916,
+          918
+        ],
+        "phase_limit_ma": [
+          7039,
+          11250,
+          15369
+        ],
+        "background_upper_ma": [
+          622,
+          3405,
+          72
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 804,
+        "eta_max_permille": 900
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_40",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          309,
+          14,
+          28
+        ],
+        "peak_w": [
+          3533,
+          72,
+          2279
+        ],
+        "voltage_mv": [
+          252601,
+          222256,
+          229021
+        ],
+        "pf_permille": [
+          735,
+          864,
+          936
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2569,
+          116,
+          4211
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 826,
+        "eta_max_permille": 981
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10289,
+        "soc_upper_wh": 10845,
+        "phase_current_upper_ma": [
+          21599,
+          491,
+          14843
+        ]
+      }
+    },
+    {
+      "name": "oracle_41",
+      "input": {
+        "mode": 2,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          108,
+          79,
+          91
+        ],
+        "peak_w": [
+          2103,
+          1482,
+          2433
+        ],
+        "voltage_mv": [
+          248564,
+          221981,
+          218671
+        ],
+        "pf_permille": [
+          768,
+          875,
+          974
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          59,
+          2814,
+          3581
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 818,
+        "eta_max_permille": 965
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9660,
+        "soc_upper_wh": 10212,
+        "phase_current_upper_ma": [
+          11076,
+          10444,
+          15005
+        ]
+      }
+    },
+    {
+      "name": "oracle_42",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          395,
+          637,
+          142
+        ],
+        "peak_w": [
+          2097,
+          1788,
+          2891
+        ],
+        "voltage_mv": [
+          213225,
+          234097,
+          196921
+        ],
+        "pf_permille": [
+          829,
+          724,
+          808
+        ],
+        "phase_limit_ma": [
+          10186,
+          5313,
+          8044
+        ],
+        "background_upper_ma": [
+          789,
+          1192,
+          2631
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 707,
+        "eta_max_permille": 891
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_43",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          338,
+          652,
+          241
+        ],
+        "peak_w": [
+          3136,
+          3871,
+          1234
+        ],
+        "voltage_mv": [
+          207650,
+          186394,
+          192443
+        ],
+        "pf_permille": [
+          924,
+          870,
+          879
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          756,
+          2843,
+          2662
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 809,
+        "eta_max_permille": 953
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 8478,
+        "soc_upper_wh": 9209,
+        "phase_current_upper_ma": [
+          17101,
+          26715,
+          9957
+        ]
+      }
+    },
+    {
+      "name": "oracle_44",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          296,
+          1132,
+          2912
+        ],
+        "peak_w": [
+          1058,
+          1305,
+          3396
+        ],
+        "voltage_mv": [
+          261124,
+          236901,
+          222154
+        ],
+        "pf_permille": [
+          807,
+          717,
+          952
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          582,
+          3381,
+          4280
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 867,
+        "eta_max_permille": 915
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 13762,
+        "soc_upper_wh": 14472,
+        "phase_current_upper_ma": [
+          5603,
+          11064,
+          20338
+        ]
+      }
+    },
+    {
+      "name": "oracle_45",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          557,
+          111,
+          497
+        ],
+        "peak_w": [
+          2260,
+          1091,
+          2150
+        ],
+        "voltage_mv": [
+          205399,
+          192730,
+          198807
+        ],
+        "pf_permille": [
+          967,
+          923,
+          870
+        ],
+        "phase_limit_ma": [
+          7801,
+          17540,
+          4755
+        ],
+        "background_upper_ma": [
+          504,
+          2447,
+          2762
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 880,
+        "eta_max_permille": 944
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_46",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          208,
+          99,
+          39
+        ],
+        "peak_w": [
+          3511,
+          2250,
+          3361
+        ],
+        "voltage_mv": [
+          244444,
+          263908,
+          206963
+        ],
+        "pf_permille": [
+          753,
+          850,
+          871
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4395,
+          1534,
+          4437
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 814,
+        "eta_max_permille": 902
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10281,
+        "soc_upper_wh": 10813,
+        "phase_current_upper_ma": [
+          23470,
+          11565,
+          23082
+        ]
+      }
+    },
+    {
+      "name": "oracle_47",
+      "input": {
+        "mode": 2,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          435,
+          32,
+          1648
+        ],
+        "peak_w": [
+          1553,
+          316,
+          3979
+        ],
+        "voltage_mv": [
+          241805,
+          187677,
+          222722
+        ],
+        "pf_permille": [
+          806,
+          810,
+          869
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2981,
+          320,
+          3231
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 797,
+        "eta_max_permille": 962
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 7346,
+        "soc_upper_wh": 8302,
+        "phase_current_upper_ma": [
+          10950,
+          2399,
+          23790
+        ]
+      }
+    },
+    {
+      "name": "oracle_48",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          200,
+          239,
+          94
+        ],
+        "peak_w": [
+          3163,
+          3230,
+          1381
+        ],
+        "voltage_mv": [
+          260796,
+          264410,
+          223584
+        ],
+        "pf_permille": [
+          718,
+          887,
+          831
+        ],
+        "phase_limit_ma": [
+          4540,
+          6795,
+          16782
+        ],
+        "background_upper_ma": [
+          1119,
+          1802,
+          169
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 885,
+        "eta_max_permille": 981
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_49",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          48,
+          2726,
+          285
+        ],
+        "peak_w": [
+          1922,
+          3929,
+          772
+        ],
+        "voltage_mv": [
+          210451,
+          190454,
+          189829
+        ],
+        "pf_permille": [
+          813,
+          951,
+          729
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2982,
+          1309,
+          3464
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 778,
+        "eta_max_permille": 914
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 6068,
+        "soc_upper_wh": 7154,
+        "phase_current_upper_ma": [
+          14216,
+          23002,
+          9043
+        ]
+      }
+    },
+    {
+      "name": "oracle_50",
+      "input": {
+        "mode": 1,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          737,
+          489,
+          151
+        ],
+        "peak_w": [
+          3412,
+          1987,
+          1318
+        ],
+        "voltage_mv": [
+          183511,
+          239747,
+          233777
+        ],
+        "pf_permille": [
+          916,
+          803,
+          979
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4184,
+          3543,
+          1210
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 725,
+        "eta_max_permille": 793
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10998,
+        "soc_upper_wh": 11592,
+        "phase_current_upper_ma": [
+          24482,
+          13865,
+          6969
+        ]
+      }
+    },
+    {
+      "name": "oracle_51",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          425,
+          2878,
+          1318
+        ],
+        "peak_w": [
+          470,
+          3901,
+          1592
+        ],
+        "voltage_mv": [
+          267911,
+          249255,
+          221324
+        ],
+        "pf_permille": [
+          825,
+          879,
+          791
+        ],
+        "phase_limit_ma": [
+          17667,
+          8774,
+          11981
+        ],
+        "background_upper_ma": [
+          4282,
+          481,
+          3756
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 747,
+        "eta_max_permille": 838
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_52",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          268,
+          683,
+          358
+        ],
+        "peak_w": [
+          3249,
+          2716,
+          1899
+        ],
+        "voltage_mv": [
+          220333,
+          227900,
+          186797
+        ],
+        "pf_permille": [
+          759,
+          897,
+          942
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          1525,
+          968,
+          3167
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 790,
+        "eta_max_permille": 875
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 11034,
+        "soc_upper_wh": 11646,
+        "phase_current_upper_ma": [
+          20954,
+          14254,
+          13960
+        ]
+      }
+    },
+    {
+      "name": "oracle_53",
+      "input": {
+        "mode": 2,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          189,
+          213,
+          74
+        ],
+        "peak_w": [
+          3899,
+          2942,
+          1765
+        ],
+        "voltage_mv": [
+          246110,
+          254587,
+          221905
+        ],
+        "pf_permille": [
+          819,
+          965,
+          844
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4071,
+          130,
+          385
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 899,
+        "eta_max_permille": 900
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9470,
+        "soc_upper_wh": 9972,
+        "phase_current_upper_ma": [
+          23415,
+          12106,
+          9809
+        ]
+      }
+    },
+    {
+      "name": "oracle_54",
+      "input": {
+        "mode": 1,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          75,
+          208,
+          244
+        ],
+        "peak_w": [
+          565,
+          2512,
+          1231
+        ],
+        "voltage_mv": [
+          197193,
+          210017,
+          185617
+        ],
+        "pf_permille": [
+          850,
+          800,
+          739
+        ],
+        "phase_limit_ma": [
+          9726,
+          8837,
+          2592
+        ],
+        "background_upper_ma": [
+          3209,
+          2364,
+          1667
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 717,
+        "eta_max_permille": 719
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_55",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          395,
+          50,
+          177
+        ],
+        "peak_w": [
+          1876,
+          867,
+          2694
+        ],
+        "voltage_mv": [
+          180187,
+          223405,
+          223391
+        ],
+        "pf_permille": [
+          844,
+          950,
+          837
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2280,
+          679,
+          426
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 885,
+        "eta_max_permille": 921
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_56",
+      "input": {
+        "mode": 1,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          687,
+          340,
+          1860
+        ],
+        "peak_w": [
+          3030,
+          925,
+          2392
+        ],
+        "voltage_mv": [
+          204554,
+          253881,
+          267626
+        ],
+        "pf_permille": [
+          711,
+          742,
+          706
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4858,
+          4841,
+          60
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 831,
+        "eta_max_permille": 887
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_57",
+      "input": {
+        "mode": 2,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          374,
+          316,
+          36
+        ],
+        "peak_w": [
+          1736,
+          1575,
+          3258
+        ],
+        "voltage_mv": [
+          228253,
+          209522,
+          189148
+        ],
+        "pf_permille": [
+          971,
+          702,
+          752
+        ],
+        "phase_limit_ma": [
+          6429,
+          3416,
+          11319
+        ],
+        "background_upper_ma": [
+          4788,
+          1275,
+          1502
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 722,
+        "eta_max_permille": 949
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_58",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          32,
+          190,
+          150
+        ],
+        "peak_w": [
+          1147,
+          2334,
+          2757
+        ],
+        "voltage_mv": [
+          208688,
+          197247,
+          242524
+        ],
+        "pf_permille": [
+          715,
+          892,
+          804
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          4031,
+          3890,
+          3241
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 755,
+        "eta_max_permille": 954
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10280,
+        "soc_upper_wh": 10855,
+        "phase_current_upper_ma": [
+          11719,
+          17156,
+          17381
+        ]
+      }
+    },
+    {
+      "name": "oracle_59",
+      "input": {
+        "mode": 2,
+        "duration_s": 1800,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          215,
+          9,
+          124
+        ],
+        "peak_w": [
+          469,
+          2128,
+          847
+        ],
+        "voltage_mv": [
+          183754,
+          260107,
+          226152
+        ],
+        "pf_permille": [
+          905,
+          891,
+          797
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2937,
+          1228,
+          19
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 797,
+        "eta_max_permille": 926
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 9563,
+        "soc_upper_wh": 10125,
+        "phase_current_upper_ma": [
+          5758,
+          10411,
+          4719
+        ]
+      }
+    },
+    {
+      "name": "oracle_60",
+      "input": {
+        "mode": 1,
+        "duration_s": 300,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          100,
+          58,
+          324
+        ],
+        "peak_w": [
+          1311,
+          2578,
+          3913
+        ],
+        "voltage_mv": [
+          180206,
+          192401,
+          204929
+        ],
+        "pf_permille": [
+          899,
+          977,
+          776
+        ],
+        "phase_limit_ma": [
+          15952,
+          9327,
+          18786
+        ],
+        "background_upper_ma": [
+          523,
+          4302,
+          1933
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 9900,
+        "capacity_wh": 40000,
+        "eta_min_permille": 894,
+        "eta_max_permille": 969
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "oracle_61",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          195,
+          1398,
+          391
+        ],
+        "peak_w": [
+          3766,
+          2045,
+          1848
+        ],
+        "voltage_mv": [
+          224347,
+          241403,
+          231616
+        ],
+        "pf_permille": [
+          870,
+          775,
+          812
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          2306,
+          809,
+          500
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 852,
+        "eta_max_permille": 964
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 7671,
+        "soc_upper_wh": 8442,
+        "phase_current_upper_ma": [
+          21601,
+          11740,
+          10327
+        ]
+      }
+    },
+    {
+      "name": "oracle_62",
+      "input": {
+        "mode": 1,
+        "duration_s": 900,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          82,
+          486,
+          135
+        ],
+        "peak_w": [
+          1064,
+          2599,
+          1658
+        ],
+        "voltage_mv": [
+          189246,
+          250387,
+          228869
+        ],
+        "pf_permille": [
+          923,
+          804,
+          754
+        ],
+        "phase_limit_ma": [
+          60000,
+          60000,
+          60000
+        ],
+        "background_upper_ma": [
+          420,
+          2539,
+          3094
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 40000,
+        "eta_min_permille": 767,
+        "eta_max_permille": 903
+      },
+      "expected": {
+        "status": 3,
+        "soc_lower_wh": 10539,
+        "soc_upper_wh": 11135,
+        "phase_current_upper_ma": [
+          6512,
+          15450,
+          12702
+        ]
+      }
+    },
+    {
+      "name": "oracle_63",
+      "input": {
+        "mode": 2,
+        "duration_s": 3600,
+        "fresh": true,
+        "owner_hold": false,
+        "grid_connected": true,
+        "single_writer": true,
+        "energy_wh": [
+          327,
+          1380,
+          2895
+        ],
+        "peak_w": [
+          1962,
+          3873,
+          3596
+        ],
+        "voltage_mv": [
+          223607,
+          206315,
+          215271
+        ],
+        "pf_permille": [
+          929,
+          927,
+          885
+        ],
+        "phase_limit_ma": [
+          9319,
+          2362,
+          17905
+        ],
+        "background_upper_ma": [
+          662,
+          1101,
+          864
+        ],
+        "initial_soc_lower_wh": 10000,
+        "initial_soc_upper_wh": 10500,
+        "reserve_wh": 0,
+        "capacity_wh": 11000,
+        "eta_min_permille": 761,
+        "eta_max_permille": 948
+      },
+      "expected": {
+        "status": 2,
+        "soc_lower_wh": 0,
+        "soc_upper_wh": 0,
+        "phase_current_upper_ma": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

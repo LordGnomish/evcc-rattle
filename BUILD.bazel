@@ -179,3 +179,16 @@ rattle_binary(
     srcs = ["src/joint_cost_main.rt"],
     deps = [":joint_mincost", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "physical_slot",
+    root = "src/physical_slot.rt",
+    srcs = ["src/physical_slot.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "physical_slot_test",
+    size = "small",
+    crate = ":physical_slot",
+)
