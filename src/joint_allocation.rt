@@ -1,0 +1,1598 @@
+#![targets("x86_64-linux")]
+
+use joint_feasibility::joint_feasibility;
+/// Constructive latest-feasible chronology for two divisible grid-side demands.
+/// No cost/price objective, actual device, actuator, phase or BMS guarantee.
+#[derive(Copy, Clone)]
+pub struct JointAllocation { pub status: u32, pub ev_wh: [u32; 192], pub battery_wh: [u32; 192] }
+fn empty_allocation(status: u32) -> JointAllocation { return JointAllocation { status, ev_wh: [0; 192], battery_wh: [0; 192] }; }
+fn ja_min(a:u32,b:u32)->u32 { return if a < b { a } else { b }; }
+fn ja_max(a:u32,b:u32)->u32 { return if a > b { a } else { b }; }
+fn ja_sub(a:u32,b:u32)->u32 { return if a > b { a - b } else { 0 }; }
+pub fn joint_allocate(n: u32, ev_deadline: u32, bat_deadline: u32, ev_goal: u32, bat_goal: u32, fresh: bool, grid: bool, single_writer: bool, hold: bool, site: [u32; 192], ev: [u32; 192], battery: [u32; 192]) -> JointAllocation {
+    let feasibility = joint_feasibility(n, ev_deadline, bat_deadline, ev_goal, bat_goal, fresh, grid, single_writer, hold, site, ev, battery);
+    if feasibility.status != 3 { return empty_allocation(feasibility.status); }
+    let mut er = feasibility.ev_capacity;
+    let mut br = feasibility.battery_capacity;
+    let mut jr = feasibility.joint_capacity;
+    let mut remaining_e = ev_goal;
+    let mut remaining_b = bat_goal;
+    let mut out = empty_allocation(3);
+    let mut i: usize = 0;
+    while i < n as usize && i < 192 {
+        let s = site[i];
+        let ec = if i < ev_deadline as usize { ja_min(ev[i], s) } else { 0 };
+        let bc = if i < bat_deadline as usize { ja_min(battery[i], s) } else { 0 };
+        let Some(pair) = ec.checked_add(bc) else { return empty_allocation(0); };
+        let jc = ja_min(s, pair);
+        let Some(next_er) = er.checked_sub(ec) else { return empty_allocation(0); };
+        let Some(next_br) = br.checked_sub(bc) else { return empty_allocation(0); };
+        let Some(next_jr) = jr.checked_sub(jc) else { return empty_allocation(0); };
+        er = next_er;
+        br = next_br;
+        jr = next_jr;
+        let e_min = ja_sub(remaining_e, er);
+        let b_min = ja_sub(remaining_b, br);
+        let Some(goal_sum) = remaining_e.checked_add(remaining_b) else { return empty_allocation(0); };
+        let Some(min_sum) = e_min.checked_add(b_min) else { return empty_allocation(0); };
+        let t = ja_max(ja_sub(goal_sum, jr), min_sum);
+        let e_max = ja_min(remaining_e, ec);
+        let b_max = ja_min(remaining_b, bc);
+        let Some(max_sum) = e_max.checked_add(b_max) else { return empty_allocation(0); };
+        if t > ja_min(s, max_sum) || t < b_min { return empty_allocation(0); }
+        let e = ja_max(e_min, ja_sub(t, b_max));
+        let Some(t_minus_b_min) = t.checked_sub(b_min) else { return empty_allocation(0); };
+        if e > ja_min(e_max, t_minus_b_min) { return empty_allocation(0); }
+        let Some(b) = t.checked_sub(e) else { return empty_allocation(0); };
+        if b < b_min || b > b_max || e > e_max || e < e_min { return empty_allocation(0); }
+        let Some(e_next) = remaining_e.checked_sub(e) else { return empty_allocation(0); };
+        let Some(b_next) = remaining_b.checked_sub(b) else { return empty_allocation(0); };
+        remaining_e = e_next;
+        remaining_b = b_next;
+        out.ev_wh[i] = e;
+        out.battery_wh[i] = b;
+        i = i + 1;
+    }
+    if remaining_e != 0 || remaining_b != 0 || er != 0 || br != 0 || jr != 0 { return empty_allocation(0); }
+    return out;
+}
+
+fn arrays_equal(a:[u32;192], b:[u32;192])->bool {
+    let mut i:usize=0; while i<192 { if a[i]!=b[i] { return false; } i=i+1; } return true;
+}
+
+#[test]
+fn allocation_one_slot_exact() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[0] = 60;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 40;
+    let x = joint_allocate(1, 1, 1, 60, 40, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_joint_contention() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 60, 60, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_ev_individual_shortfall() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 50;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 60, 20, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_battery_individual_shortfall() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 50;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 20, 60, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_different_deadlines() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    site[1] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    ev[1] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    battery[1] = 100;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[0] = 100;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[1] = 100;
+    let x = joint_allocate(2, 1, 2, 100, 100, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_different_deadlines_reverse() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    site[1] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    ev[1] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    battery[1] = 100;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[1] = 100;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 100;
+    let x = joint_allocate(2, 2, 1, 100, 100, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_early_deadline_contention() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    site[1] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    ev[1] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    battery[1] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 1, 1, 80, 40, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_no_site() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    ev[1] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    battery[1] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 2, 2, 1, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_zero_goals() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_zero_deadline_no_goal() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 100;
+    let x = joint_allocate(1, 0, 1, 0, 100, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_zero_deadline_goal() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 1, 1, 50, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_per_device_caps() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    site[1] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 10;
+    ev[1] = 20;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 30;
+    battery[1] = 40;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[0] = 10;
+    expected_ev[1] = 20;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 30;
+    expected_bat[1] = 40;
+    let x = joint_allocate(2, 2, 2, 30, 70, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_invalid_zero_n() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(0, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 0 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_invalid_n_large() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(193, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 0 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_invalid_deadline() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 2, 1, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 0 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_invalid_goal() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 19200001, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 0 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_invalid_cap() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100001;
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 0 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_inactive_tail() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    site[1] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 0 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_stale() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 1, 1, false, true, true, false, site, ev, battery);
+    assert!(x.status == 1 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_off_grid() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 1, 1, true, false, true, false, site, ev, battery);
+    assert!(x.status == 1 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_other_writer() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 1, 1, true, true, false, false, site, ev, battery);
+    assert!(x.status == 1 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_hold() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 1, 1, true, true, true, true, site, ev, battery);
+    assert!(x.status == 1 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_max_feasible() {
+    let site: [u32; 192] = [100000u32; 192];
+    let ev: [u32; 192] = [100000u32; 192];
+    let battery: [u32; 192] = [100000u32; 192];
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[96] = 100000;
+    expected_ev[97] = 100000;
+    expected_ev[98] = 100000;
+    expected_ev[99] = 100000;
+    expected_ev[100] = 100000;
+    expected_ev[101] = 100000;
+    expected_ev[102] = 100000;
+    expected_ev[103] = 100000;
+    expected_ev[104] = 100000;
+    expected_ev[105] = 100000;
+    expected_ev[106] = 100000;
+    expected_ev[107] = 100000;
+    expected_ev[108] = 100000;
+    expected_ev[109] = 100000;
+    expected_ev[110] = 100000;
+    expected_ev[111] = 100000;
+    expected_ev[112] = 100000;
+    expected_ev[113] = 100000;
+    expected_ev[114] = 100000;
+    expected_ev[115] = 100000;
+    expected_ev[116] = 100000;
+    expected_ev[117] = 100000;
+    expected_ev[118] = 100000;
+    expected_ev[119] = 100000;
+    expected_ev[120] = 100000;
+    expected_ev[121] = 100000;
+    expected_ev[122] = 100000;
+    expected_ev[123] = 100000;
+    expected_ev[124] = 100000;
+    expected_ev[125] = 100000;
+    expected_ev[126] = 100000;
+    expected_ev[127] = 100000;
+    expected_ev[128] = 100000;
+    expected_ev[129] = 100000;
+    expected_ev[130] = 100000;
+    expected_ev[131] = 100000;
+    expected_ev[132] = 100000;
+    expected_ev[133] = 100000;
+    expected_ev[134] = 100000;
+    expected_ev[135] = 100000;
+    expected_ev[136] = 100000;
+    expected_ev[137] = 100000;
+    expected_ev[138] = 100000;
+    expected_ev[139] = 100000;
+    expected_ev[140] = 100000;
+    expected_ev[141] = 100000;
+    expected_ev[142] = 100000;
+    expected_ev[143] = 100000;
+    expected_ev[144] = 100000;
+    expected_ev[145] = 100000;
+    expected_ev[146] = 100000;
+    expected_ev[147] = 100000;
+    expected_ev[148] = 100000;
+    expected_ev[149] = 100000;
+    expected_ev[150] = 100000;
+    expected_ev[151] = 100000;
+    expected_ev[152] = 100000;
+    expected_ev[153] = 100000;
+    expected_ev[154] = 100000;
+    expected_ev[155] = 100000;
+    expected_ev[156] = 100000;
+    expected_ev[157] = 100000;
+    expected_ev[158] = 100000;
+    expected_ev[159] = 100000;
+    expected_ev[160] = 100000;
+    expected_ev[161] = 100000;
+    expected_ev[162] = 100000;
+    expected_ev[163] = 100000;
+    expected_ev[164] = 100000;
+    expected_ev[165] = 100000;
+    expected_ev[166] = 100000;
+    expected_ev[167] = 100000;
+    expected_ev[168] = 100000;
+    expected_ev[169] = 100000;
+    expected_ev[170] = 100000;
+    expected_ev[171] = 100000;
+    expected_ev[172] = 100000;
+    expected_ev[173] = 100000;
+    expected_ev[174] = 100000;
+    expected_ev[175] = 100000;
+    expected_ev[176] = 100000;
+    expected_ev[177] = 100000;
+    expected_ev[178] = 100000;
+    expected_ev[179] = 100000;
+    expected_ev[180] = 100000;
+    expected_ev[181] = 100000;
+    expected_ev[182] = 100000;
+    expected_ev[183] = 100000;
+    expected_ev[184] = 100000;
+    expected_ev[185] = 100000;
+    expected_ev[186] = 100000;
+    expected_ev[187] = 100000;
+    expected_ev[188] = 100000;
+    expected_ev[189] = 100000;
+    expected_ev[190] = 100000;
+    expected_ev[191] = 100000;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 100000;
+    expected_bat[1] = 100000;
+    expected_bat[2] = 100000;
+    expected_bat[3] = 100000;
+    expected_bat[4] = 100000;
+    expected_bat[5] = 100000;
+    expected_bat[6] = 100000;
+    expected_bat[7] = 100000;
+    expected_bat[8] = 100000;
+    expected_bat[9] = 100000;
+    expected_bat[10] = 100000;
+    expected_bat[11] = 100000;
+    expected_bat[12] = 100000;
+    expected_bat[13] = 100000;
+    expected_bat[14] = 100000;
+    expected_bat[15] = 100000;
+    expected_bat[16] = 100000;
+    expected_bat[17] = 100000;
+    expected_bat[18] = 100000;
+    expected_bat[19] = 100000;
+    expected_bat[20] = 100000;
+    expected_bat[21] = 100000;
+    expected_bat[22] = 100000;
+    expected_bat[23] = 100000;
+    expected_bat[24] = 100000;
+    expected_bat[25] = 100000;
+    expected_bat[26] = 100000;
+    expected_bat[27] = 100000;
+    expected_bat[28] = 100000;
+    expected_bat[29] = 100000;
+    expected_bat[30] = 100000;
+    expected_bat[31] = 100000;
+    expected_bat[32] = 100000;
+    expected_bat[33] = 100000;
+    expected_bat[34] = 100000;
+    expected_bat[35] = 100000;
+    expected_bat[36] = 100000;
+    expected_bat[37] = 100000;
+    expected_bat[38] = 100000;
+    expected_bat[39] = 100000;
+    expected_bat[40] = 100000;
+    expected_bat[41] = 100000;
+    expected_bat[42] = 100000;
+    expected_bat[43] = 100000;
+    expected_bat[44] = 100000;
+    expected_bat[45] = 100000;
+    expected_bat[46] = 100000;
+    expected_bat[47] = 100000;
+    expected_bat[48] = 100000;
+    expected_bat[49] = 100000;
+    expected_bat[50] = 100000;
+    expected_bat[51] = 100000;
+    expected_bat[52] = 100000;
+    expected_bat[53] = 100000;
+    expected_bat[54] = 100000;
+    expected_bat[55] = 100000;
+    expected_bat[56] = 100000;
+    expected_bat[57] = 100000;
+    expected_bat[58] = 100000;
+    expected_bat[59] = 100000;
+    expected_bat[60] = 100000;
+    expected_bat[61] = 100000;
+    expected_bat[62] = 100000;
+    expected_bat[63] = 100000;
+    expected_bat[64] = 100000;
+    expected_bat[65] = 100000;
+    expected_bat[66] = 100000;
+    expected_bat[67] = 100000;
+    expected_bat[68] = 100000;
+    expected_bat[69] = 100000;
+    expected_bat[70] = 100000;
+    expected_bat[71] = 100000;
+    expected_bat[72] = 100000;
+    expected_bat[73] = 100000;
+    expected_bat[74] = 100000;
+    expected_bat[75] = 100000;
+    expected_bat[76] = 100000;
+    expected_bat[77] = 100000;
+    expected_bat[78] = 100000;
+    expected_bat[79] = 100000;
+    expected_bat[80] = 100000;
+    expected_bat[81] = 100000;
+    expected_bat[82] = 100000;
+    expected_bat[83] = 100000;
+    expected_bat[84] = 100000;
+    expected_bat[85] = 100000;
+    expected_bat[86] = 100000;
+    expected_bat[87] = 100000;
+    expected_bat[88] = 100000;
+    expected_bat[89] = 100000;
+    expected_bat[90] = 100000;
+    expected_bat[91] = 100000;
+    expected_bat[92] = 100000;
+    expected_bat[93] = 100000;
+    expected_bat[94] = 100000;
+    expected_bat[95] = 100000;
+    let x = joint_allocate(192, 192, 192, 9600000, 9600000, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_max_contention() {
+    let site: [u32; 192] = [100000u32; 192];
+    let ev: [u32; 192] = [100000u32; 192];
+    let battery: [u32; 192] = [100000u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(192, 192, 192, 19200000, 19200000, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_0() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_1() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    ev[2] = 3;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 3, 0, 5, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_2() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_3() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_4() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_5() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 0, 0, 4, 4, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_6() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_7() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 0, 4, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_8() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 3;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 3, 1, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_9() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 5, 4, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_10() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 2;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 3;
+    battery[2] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[1] = 1;
+    let x = joint_allocate(3, 0, 2, 0, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_11() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 2;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 3;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 2, 3, 3, 3, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_12() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[1] = 1;
+    let x = joint_allocate(2, 0, 2, 0, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_13() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 3;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 0, 2, 2, 6, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_14() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 1;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 1;
+    battery[2] = 2;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[2] = 2;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[1] = 1;
+    let x = joint_allocate(3, 3, 2, 2, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_15() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 2;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 2;
+    battery[2] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 0, 0, 0, 2, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_16() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_17() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 1, 1, 2, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_18() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 3;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 1;
+    let x = joint_allocate(3, 1, 1, 0, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_19() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 3;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 1;
+    battery[2] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 1, 3, 6, 3, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_20() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_21() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 1;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 2;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 3;
+    battery[2] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 0, 1, 4, 3, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_22() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 2;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 3;
+    battery[2] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_23() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 2, 0, 0, 6, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_24() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_25() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 2;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[2] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 3, 0, 4, 6, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_26() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 3;
+    battery[2] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 2;
+    let x = joint_allocate(3, 1, 1, 0, 2, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_27() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 1;
+    battery[2] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 1, 1, 4, 2, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_28() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 2;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_29() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 2, 2, 2, 5, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_30() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[1] = 1;
+    let x = joint_allocate(2, 1, 2, 0, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_31() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 2, 3, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_32() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 3;
+    battery[2] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[2] = 2;
+    let x = joint_allocate(3, 0, 3, 0, 2, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_33() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[2] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 1, 0, 2, 5, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_34() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[0] = 1;
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 0, 1, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_35() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 1;
+    battery[2] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 3, 1, 3, 6, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_36() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 1;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 2;
+    battery[2] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 3, 2, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_37() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 1, 2, 5, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_38() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 3;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[1] = 1;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 2;
+    let x = joint_allocate(2, 2, 2, 1, 2, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_39() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 3, 6, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_40() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 1;
+    let x = joint_allocate(1, 0, 1, 0, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_41() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 6, 5, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_42() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 1;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[1] = 1;
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 2, 0, 1, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_43() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 2, 2, 2, 5, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_44() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_45() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 2, 1, 2, 3, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_46() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 1;
+    battery[2] = 2;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[1] = 1;
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[2] = 2;
+    let x = joint_allocate(3, 2, 3, 1, 2, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_47() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 1, 2, 2, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_48() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_49() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 1, 1, 6, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_50() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let mut expected_bat: [u32; 192] = [0u32; 192];
+    expected_bat[0] = 1;
+    let x = joint_allocate(2, 1, 2, 0, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_51() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 1, 5, 5, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_52() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 2, 2, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_53() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut expected_ev: [u32; 192] = [0u32; 192];
+    expected_ev[0] = 2;
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 2, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_54() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_55() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 2;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 2;
+    battery[2] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 0, 3, 1, 2, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_56() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 1, 2, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_57() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 1, 2, 3, 6, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_58() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_59() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 1, 1, 5, 5, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_60() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 1;
+    battery[2] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 0, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_61() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 3;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(2, 1, 2, 4, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_62() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 1;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 1;
+    battery[2] = 2;
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(3, 1, 0, 0, 0, true, true, true, false, site, ev, battery);
+    assert!(x.status == 3 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
+
+#[test]
+fn allocation_oracle_63() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let battery: [u32; 192] = [0u32; 192];
+    let expected_ev: [u32; 192] = [0u32; 192];
+    let expected_bat: [u32; 192] = [0u32; 192];
+    let x = joint_allocate(1, 0, 0, 5, 1, true, true, true, false, site, ev, battery);
+    assert!(x.status == 2 && arrays_equal(x.ev_wh, expected_ev) && arrays_equal(x.battery_wh, expected_bat));
+}
