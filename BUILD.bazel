@@ -126,3 +126,10 @@ rattle_test(
     size = "small",
     crate = ":battery_target",
 )
+
+rattle_binary(
+    name = "battery_shadow",
+    root = "src/battery_main.rt",
+    srcs = ["src/battery_main.rt"],
+    deps = [":battery_target", "@rattle//library/std"],
+)
