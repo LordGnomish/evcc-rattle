@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "simulator"))
 
+import time_oracle_reference  # noqa: E402
 from time_oracle_reference import (  # noqa: E402
     MAX_UTC_S, PROFILE, TimeScenario, evaluate, validation_errors,
 )
@@ -136,6 +137,51 @@ class TimeOracleReferenceTests(unittest.TestCase):
         self.assertIsInstance(assessment.local_slots, tuple)
         with self.assertRaises(TypeError):
             assessment.utc_starts[0] = 0
+
+
+    def test_invalid_utc_element_types_rejected_before_dedup(self):
+        current = scenario(SPRING)
+        valid = evaluate(current, 24).assessment
+        cases = {
+            "unhashable list": [],
+            "unhashable dict": {},
+            "boolean": True,
+            "string": str(valid.utc_starts[0]),
+            "object": object(),
+        }
+        for name, bad in cases.items():
+            with self.subTest(name=name):
+                forged = replace(valid, utc_starts=(bad,) + valid.utc_starts[1:])
+                self.assertNotEqual(validation_errors(current, forged), ())
+
+    def test_forged_calendar_duration_assessments_rejected_by_validator(self):
+        for start, count in ((SPRING, 23), (FALL, 25)):
+            with self.subTest(start=start, count=count):
+                original = scenario(start)
+                valid = evaluate(original, 24).assessment
+                forged = evaluate(replace(original, slot_count=count), count).assessment
+                self.assertEqual(validation_errors(original, valid), ())
+                self.assertIn("slot count", validation_errors(original, forged))
+
+    def test_naive_local_dedup_assessment_rejected_by_validator(self):
+        current = scenario(FALL)
+        valid = evaluate(current, 24).assessment
+        deduplicated = {}
+        for utc_start, local in zip(valid.utc_starts, valid.local_slots):
+            deduplicated.setdefault(local.wall_iso, (utc_start, local))
+        forged = replace(valid, utc_starts=tuple(item[0] for item in deduplicated.values()),
+                         local_slots=tuple(item[1] for item in deduplicated.values()))
+        self.assertEqual(len(forged.local_slots), 23)
+        self.assertIn("slot count", validation_errors(current, forged))
+
+    def test_timezone_provenance_and_fixed_2026_limitation(self):
+        provenance = time_oracle_reference.timezone_provenance()
+        self.assertEqual(provenance["provider"], "Python zoneinfo")
+        self.assertIsInstance(provenance["search_path"], tuple)
+        self.assertTrue(provenance["python_package_version"]
+                        or provenance["system_version"])
+        self.assertIn("fixed 2026", time_oracle_reference.FIXTURE_LIMITATION)
+        self.assertIn("future tzdata", time_oracle_reference.FIXTURE_LIMITATION)
 
 
 if __name__ == "__main__":

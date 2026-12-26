@@ -7,14 +7,52 @@ live clocks, devices or production data. Incomplete materialization is always
 """
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from importlib import metadata
+from pathlib import Path
+import zoneinfo
 from zoneinfo import ZoneInfo
 
 PROFILE = "v04-conservative"
+FIXTURE_LIMITATION = (
+    "Expected offsets and folds are fixed 2026 Europe/Berlin transitions; "
+    "future tzdata may change and must be reviewed rather than silently accepted."
+)
 SLOT_SECONDS = 3600
 MAX_SLOTS = 48
 MAX_POWER_W = 8000
 MAX_UTC_S = 253402300799  # 9999-12-31T23:59:59Z
 ALLOWED_TIMEZONES = frozenset(("Europe/Berlin",))
+
+
+def timezone_provenance():
+    """Return local zoneinfo source/version metadata without network or clock use."""
+    try:
+        package_version = metadata.version("tzdata")
+    except metadata.PackageNotFoundError:
+        package_version = None
+    system_version = None
+    system_file = None
+    for directory in zoneinfo.TZPATH:
+        candidate = Path(directory) / "tzdata.zi"
+        try:
+            with candidate.open("rt", encoding="ascii") as stream:
+                for line in stream:
+                    if line.startswith("# version "):
+                        system_version = line.strip().split(" ", 2)[2]
+                        system_file = str(candidate)
+                        break
+        except OSError:
+            continue
+        if system_version is not None:
+            break
+    return {
+        "provider": "Python zoneinfo",
+        "search_path": tuple(zoneinfo.TZPATH),
+        "python_package_version": package_version,
+        "system_version": system_version,
+        "system_version_file": system_file,
+        "fixture_limitation": FIXTURE_LIMITATION,
+    }
 
 
 @dataclass(frozen=True)
@@ -123,6 +161,8 @@ def validation_errors(scenario, assessment):
     count = scenario.slot_count
     if len(assessment.utc_starts) != count or len(assessment.local_slots) != count:
         return tuple(errors + ["slot count"])
+    if any(type(value) is not int for value in assessment.utc_starts):
+        return tuple(errors + ["UTC element type"])
     if assessment.physical_seconds != count * SLOT_SECONDS:
         errors.append("physical elapsed duration")
     if len(set(assessment.utc_starts)) != count:
