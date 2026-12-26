@@ -18,3 +18,10 @@ rattle_test(
     size = "small",
     crate = ":adapter_contracts",
 )
+
+# Shared synthetic energy predicates; no transport or hardware access.
+rattle_test(
+    name = "energy_policy_test",
+    size = "small",
+    crate = ":energy_policy",
+)

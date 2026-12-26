@@ -83,3 +83,66 @@ fn sma_u32_available_reference_vectors() {
     assert!(sma_u32_available(4294967294));
     assert!(!sma_u32_available(4294967295));
 }
+
+#[test]
+fn frame_matches_read_identity_and_protocol() {
+    assert!(frame_matches_read(1, 1, 0, 7, 7, 3, 3, true));
+    assert!(frame_matches_read(1, 1, 0, 7, 7, 4, 4, true));
+    assert!(!frame_matches_read(1, 2, 0, 7, 7, 3, 3, true));
+    assert!(!frame_matches_read(1, 1, 1, 7, 7, 3, 3, true));
+    assert!(!frame_matches_read(1, 1, 0, 7, 8, 3, 3, true));
+    assert!(!frame_matches_read(1, 1, 0, 7, 7, 3, 4, true));
+    assert!(!frame_matches_read(1, 1, 0, 7, 7, 6, 6, true));
+    assert!(!frame_matches_read(1, 1, 0, 7, 7, 3, 3, false));
+}
+
+#[test]
+fn sma_s32_marker_reference_vectors() {
+    assert!(sma_s32_available(0));
+    assert!(sma_s32_available(2147483647));
+    assert!(!sma_s32_available(2147483648));
+    assert!(sma_s32_available(4294967295));
+}
+
+#[test]
+fn goe_connected_reference_vectors() {
+    assert!(!goe_connected(0));
+    assert!(!goe_connected(1));
+    assert!(goe_connected(2));
+    assert!(goe_connected(3));
+    assert!(goe_connected(4));
+    assert!(!goe_connected(5));
+    assert!(!goe_connected(65535));
+}
+
+#[test]
+fn goe_power_boundary() {
+    assert!(goe_power_valid(0, 0));
+    assert!(goe_power_valid(100, 100));
+    assert!(!goe_power_valid(101, 100));
+    assert!(goe_power_valid(4294967295, 4294967295));
+}
+
+#[test]
+fn idm_profile_encoding_and_presence() {
+    assert!(idm_power_usable(true, true, true));
+    assert!(!idm_power_usable(false, true, true));
+    assert!(!idm_power_usable(true, false, true));
+    assert!(!idm_power_usable(true, true, false));
+}
+
+#[test]
+fn zehnder_status_and_fault() {
+    assert!(zehnder_link_healthy(0, false));
+    assert!(!zehnder_link_healthy(0, true));
+    assert!(!zehnder_link_healthy(1, false));
+}
+
+#[test]
+fn tesla_soc_identity_and_freshness() {
+    assert!(tesla_soc_usable(0, true, true));
+    assert!(tesla_soc_usable(1000, true, true));
+    assert!(!tesla_soc_usable(1001, true, true));
+    assert!(!tesla_soc_usable(500, false, true));
+    assert!(!tesla_soc_usable(500, true, false));
+}
