@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "synthetic": true,
+  "snapshots": [
+    {
+      "snapshot_id": "example-config",
+      "timestamp_s": 100,
+      "simulated_now_s": 110,
+      "max_age_s": 30,
+      "grid_connected": true,
+      "grid_limit_active": false,
+      "maintenance_hold": false,
+      "tariff_fresh": true,
+      "forecast_fresh": true,
+      "savings_positive": true,
+      "soc_pct": 35,
+      "reserve_pct": 25,
+      "target_pct": 85,
+      "headroom_w": 4000,
+      "battery_limit_w": 3000,
+      "ev_limit_w": 3500,
+      "heat_limit_w": 1500,
+      "ventilation_limit_w": 100,
+      "ev_identity_confirmed": true,
+      "ev_connected": true,
+      "ev_soc_fresh": true,
+      "ev_soc_pct": 55,
+      "ev_target_pct": 80,
+      "ev_owner_hold": false,
+      "heat_comfort_need": true,
+      "heat_profile_approved": true,
+      "heat_sensors_fresh": true,
+      "vent_demand_confirmed": true,
+      "vent_profile_approved": true,
+      "vent_sensors_fresh": true
+    }
+  ]
+}

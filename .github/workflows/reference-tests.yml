@@ -1,0 +1,49 @@
+name: Research reference tests
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "prototype-*"]
+
+# Public, synthetic reference tests only. Never run these on a home runner.
+permissions:
+  contents: read
+
+concurrency:
+  group: reference-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.12', '3.14']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run reference tests without live services
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python --version
+          git rev-parse HEAD
+          python - <<'PY'
+          import sys
+          import unittest
+          suite = unittest.defaultTestLoader.discover("tests")
+          count = suite.countTestCases()
+          if count < 30:
+              raise SystemExit(f"Expected at least 30 reference tests, got {count}")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          print(f"Discovered: {count}; executed: {result.testsRun}; skipped: {len(result.skipped)}")
+          sys.exit(0 if result.wasSuccessful() and not result.skipped and result.testsRun == count else 1)
+          PY

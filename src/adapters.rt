@@ -1,0 +1,76 @@
+#![targets("x86_64-linux")]
+
+/// Candidate contracts for the normalized read-only transport boundary.
+/// This module has not been built or proved by Rattle; no device I/O.
+#[total]
+pub fn frame_matches_read(
+    tx: u16,
+    expected_tx: u16,
+    protocol: u16,
+    unit: u8,
+    expected_unit: u8,
+    function: u8,
+    expected_function: u8,
+    lengths_match: bool,
+) -> bool
+    ensures exact { result ≡ (eqb tx expected_tx && eqb protocol 0 && eqb unit expected_unit && eqb function expected_function && (eqb function 3 || eqb function 4) && lengths_match) }
+{
+    return tx == expected_tx && protocol == 0 && unit == expected_unit && function == expected_function && (function == 3 || function == 4) && lengths_match;
+}
+
+/// SMA documented not-available marker; not a model-specific register map.
+#[total]
+pub fn sma_u32_available(raw: u32) -> bool
+    ensures exact { result ≡ not (eqb raw 4294967295) }
+{
+    return !(raw == 4294967295);
+}
+
+#[total]
+pub fn sma_s32_available(raw: u32) -> bool
+    ensures exact { result ≡ not (eqb raw 2147483648) }
+{
+    return !(raw == 2147483648);
+}
+
+/// Modbus go-e CAR_STATE 2, 3, 4 indicate a vehicle attached.
+/// Identity must still be established by a different validated source.
+#[total]
+pub fn goe_connected(car_state: u16) -> bool
+    ensures exact { result ≡ (leb 2 car_state && leb car_state 4) }
+{
+    return car_state >= 2 && car_state <= 4;
+}
+
+/// Total power from the specified go-e register is centiwatts.
+#[total]
+pub fn goe_power_valid(raw_cw: u32, approved_max_cw: u32) -> bool
+    ensures exact { result ≡ leb raw_cw approved_max_cw }
+{
+    return raw_cw <= approved_max_cw;
+}
+
+/// Official IDM document lists the field, but encoding/profile must be proven.
+#[total]
+pub fn idm_power_usable(profile_verified: bool, encoding_verified: bool, field_present: bool) -> bool
+    ensures exact { result ≡ (profile_verified && encoding_verified && field_present) }
+{
+    return profile_verified && encoding_verified && field_present;
+}
+
+/// ComfoConnect Pro's status 0 describes normal gateway connection.
+#[total]
+pub fn zehnder_link_healthy(status: u16, fault: bool) -> bool
+    ensures exact { result ≡ (eqb status 0 && not fault) }
+{
+    return status == 0 && !fault;
+}
+
+/// Normalized usable vehicle state of charge, in tenths of a percent.
+/// Identity binding and timestamp provenance are externally supplied.
+#[total]
+pub fn tesla_soc_usable(soc_tenths_pct: u16, identity_verified: bool, telemetry_fresh: bool) -> bool
+    ensures exact { result ≡ (leb soc_tenths_pct 1000 && identity_verified && telemetry_fresh) }
+{
+    return soc_tenths_pct <= 1000 && identity_verified && telemetry_fresh;
+}

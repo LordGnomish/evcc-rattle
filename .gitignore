@@ -1,0 +1,6 @@
+/bazel-*
+__pycache__/
+*.pyc
+.env
+*.env
+*.log

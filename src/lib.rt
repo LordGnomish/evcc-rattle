@@ -1,0 +1,155 @@
+#![targets("x86_64-linux")]
+
+/// A simulated permission and upper bound, never a hardware setpoint.
+/// Zero means "leave the native controller alone / no new request".
+#[total]
+pub fn grid_charge_budget_w(
+    telemetry_fresh: bool,
+    grid_connected: bool,
+    grid_limit_active: bool,
+    maintenance_hold: bool,
+    tariff_fresh: bool,
+    forecast_fresh: bool,
+    savings_positive: bool,
+    soc_pct: u8,
+    reserve_pct: u8,
+    target_pct: u8,
+    requested_w: u32,
+    site_headroom_w: u32,
+    approved_limit_w: u32,
+    battery_limit_w: u32,
+) -> u32
+    ensures exact { result ≡ cond (telemetry_fresh && grid_connected && not grid_limit_active && not maintenance_hold && tariff_fresh && forecast_fresh && savings_positive && ltb soc_pct target_pct && leb reserve_pct target_pct && leb target_pct 100) (min requested_w (min site_headroom_w (min approved_limit_w battery_limit_w))) 0 }
+    ensures bounded { result ≤ requested_w × result ≤ site_headroom_w × result ≤ approved_limit_w × result ≤ battery_limit_w }
+{
+    if !telemetry_fresh || !grid_connected || grid_limit_active || maintenance_hold || !tariff_fresh || !forecast_fresh || !savings_positive || soc_pct >= target_pct || reserve_pct > target_pct || target_pct > 100 {
+        return 0;
+    }
+    let mut cap = requested_w;
+    if cap > site_headroom_w {
+        cap = site_headroom_w;
+    }
+    if cap > approved_limit_w {
+        cap = approved_limit_w;
+    }
+    if cap > battery_limit_w {
+        cap = battery_limit_w;
+    }
+    return cap;
+}
+
+/// A hypothetical output permit for a worker's current, bounded lease.
+/// No I/O. A real writer would have to enforce this atomically with dispatch.
+#[total]
+pub fn may_refresh(
+    active: bool,
+    telemetry_fresh: bool,
+    transition_pending: bool,
+    command_generation: u32,
+    current_generation: u32,
+    now_s: u32,
+    lease_expiry_s: u32,
+) -> bool
+    ensures exact { result ≡ (active && telemetry_fresh && not transition_pending && eqb command_generation current_generation && ltb now_s lease_expiry_s) }
+{
+    return active && telemetry_fresh && !transition_pending && command_generation == current_generation && now_s < lease_expiry_s;
+}
+
+/// Tesla data is a proposal input, never a remote vehicle command.
+#[total]
+pub fn vehicle_needs_charge(
+    identity_confirmed: bool,
+    connected: bool,
+    soc_fresh: bool,
+    owner_hold: bool,
+    soc_pct: u8,
+    target_pct: u8,
+) -> bool
+    ensures exact { result ≡ (identity_confirmed && connected && soc_fresh && not owner_hold && ltb soc_pct target_pct && leb target_pct 100) }
+{
+    return identity_confirmed && connected && soc_fresh && !owner_hold && soc_pct < target_pct && target_pct <= 100;
+}
+
+/// go-e simulated EV load budget. No actual current/phase control.
+/// The headroom must already account for all simultaneous house loads,
+/// including house battery charging and heat-pump demand.
+#[total]
+pub fn ev_charge_budget_w(
+    request_valid: bool,
+    telemetry_fresh: bool,
+    grid_connected: bool,
+    grid_limit_active: bool,
+    maintenance_hold: bool,
+    energy_source_allowed: bool,
+    request_w: u32,
+    site_headroom_w: u32,
+    wallbox_limit_w: u32,
+    circuit_limit_w: u32,
+) -> u32
+    ensures exact { result ≡ cond (request_valid && telemetry_fresh && grid_connected && not grid_limit_active && not maintenance_hold && energy_source_allowed) (min request_w (min site_headroom_w (min wallbox_limit_w circuit_limit_w))) 0 }
+    ensures bounded { result ≤ request_w × result ≤ site_headroom_w × result ≤ wallbox_limit_w × result ≤ circuit_limit_w }
+{
+    if !request_valid || !telemetry_fresh || !grid_connected || grid_limit_active || maintenance_hold || !energy_source_allowed {
+        return 0;
+    }
+    let mut budget = request_w;
+    if budget > site_headroom_w {
+        budget = site_headroom_w;
+    }
+    if budget > wallbox_limit_w {
+        budget = wallbox_limit_w;
+    }
+    if budget > circuit_limit_w {
+        budget = circuit_limit_w;
+    }
+    return budget;
+}
+
+/// Zehnder optional comfort boost request, not ventilation control.
+/// False never turns off ventilation, changes balance, or overrides native
+/// frost protection, minimum airflow, stove/hood interlocks or manual mode.
+#[total]
+pub fn ventilation_boost_allowed(
+    sensors_fresh: bool,
+    demand_confirmed: bool,
+    grid_connected: bool,
+    approved_profile: bool,
+    maintenance_hold: bool,
+) -> bool
+    ensures exact { result ≡ (sensors_fresh && demand_confirmed && grid_connected && approved_profile && not maintenance_hold) }
+{
+    return sensors_fresh && demand_confirmed && grid_connected && approved_profile && !maintenance_hold;
+}
+
+/// Candidate horizon-slot predicate, expressed in Wh per fixed UTC interval.
+/// No device I/O; subtraction is guarded against underflow.
+/// This is only one part of a future scheduler safety proof.
+#[total]
+pub fn slot_budget_allowed(
+    discretionary_allowed: bool,
+    gross_limit_wh: u32,
+    fixed_load_wh: u32,
+    ev_wh: u32,
+    charge_wh: u32,
+    discharge_wh: u32,
+) -> bool
+{
+    if fixed_load_wh > gross_limit_wh {
+        return false;
+    }
+    let mut remaining = gross_limit_wh - fixed_load_wh;
+    if !discretionary_allowed && (ev_wh > 0 || charge_wh > 0 || discharge_wh > 0) {
+        return false;
+    }
+    if ev_wh > remaining {
+        return false;
+    }
+    remaining = remaining - ev_wh;
+    if charge_wh > remaining {
+        return false;
+    }
+    if discharge_wh > 0 && (charge_wh > 0 || ev_wh > 0) {
+        return false;
+    }
+    return true;
+}
