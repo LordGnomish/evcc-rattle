@@ -212,3 +212,10 @@ rattle_test(
     size = "small",
     crate = ":sma_word",
 )
+
+rattle_binary(
+    name = "sma_shadow",
+    root = "src/sma_main.rt",
+    srcs = ["src/sma_main.rt"],
+    deps = [":sma_word", "@rattle//library/std"],
+)

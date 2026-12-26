@@ -650,3 +650,584 @@ fn sma_oracle_63() {
     let p = sma_word(4,2,2,[7456,11775,0,0]);
     assert!(p.status == 2 && p.negative == false && p.magnitude == 488648191u64 && p.scale == 2);
 }
+
+/// SMA generic FW representation, SMAModbus-ennexOS-TI-en-14 section 3.4.7.
+/// Recognized release code is not firmware compatibility or stability.
+#[derive(Copy, Clone)]
+pub struct SmaFirmware { pub status:u32,pub major:u32,pub minor:u32,pub build:u32,pub release_code:u32,pub known_release:bool }
+fn empty_fw(status:u32)->SmaFirmware { return SmaFirmware {status,major:0,minor:0,build:0,release_code:0,known_release:false}; }
+pub fn sma_firmware(high:u16,low:u16)->SmaFirmware {
+    if high == 65535 && low == 65535 { return empty_fw(1); }
+    let h = high as u32;
+    let a = h / 4096;
+    let b = (h / 256) % 16;
+    let c = (h / 16) % 16;
+    let d = h % 16;
+    if a > 9 || b > 9 || c > 9 || d > 9 { return empty_fw(0); }
+    let code = (low as u32) % 256;
+    return SmaFirmware {status:2,major:a*10+b,minor:c*10+d,build:(low as u32)/256,release_code:code,known_release:code<=5};
+}
+
+#[test]
+fn sma_firmware_fw_1() {
+    let p = sma_firmware(261,2564);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 10 && p.release_code == 4 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_2() {
+    let p = sma_firmware(0,0);
+    assert!(p.status == 2 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_3() {
+    let p = sma_firmware(1,1);
+    assert!(p.status == 2 && p.major == 0 && p.minor == 1 && p.build == 0 && p.release_code == 1 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_4() {
+    let p = sma_firmware(515,17666);
+    assert!(p.status == 2 && p.major == 2 && p.minor == 3 && p.build == 69 && p.release_code == 2 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_5() {
+    let p = sma_firmware(39321,39171);
+    assert!(p.status == 2 && p.major == 99 && p.minor == 99 && p.build == 153 && p.release_code == 3 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_6() {
+    let p = sma_firmware(4660,22021);
+    assert!(p.status == 2 && p.major == 12 && p.minor == 34 && p.build == 86 && p.release_code == 5 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_7() {
+    let p = sma_firmware(9,2304);
+    assert!(p.status == 2 && p.major == 0 && p.minor == 9 && p.build == 9 && p.release_code == 0 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_8() {
+    let p = sma_firmware(2304,36865);
+    assert!(p.status == 2 && p.major == 9 && p.minor == 0 && p.build == 144 && p.release_code == 1 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_9() {
+    let p = sma_firmware(36873,2306);
+    assert!(p.status == 2 && p.major == 90 && p.minor == 9 && p.build == 9 && p.release_code == 2 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_10() {
+    let p = sma_firmware(2313,3);
+    assert!(p.status == 2 && p.major == 9 && p.minor == 9 && p.build == 0 && p.release_code == 3 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_11() {
+    let p = sma_firmware(261,2566);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 10 && p.release_code == 6 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_12() {
+    let p = sma_firmware(261,2567);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 10 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_13() {
+    let p = sma_firmware(261,2815);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 10 && p.release_code == 255 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_14() {
+    let p = sma_firmware(261,2688);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 10 && p.release_code == 128 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_15() {
+    let p = sma_firmware(4294967295,null);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_16() {
+    let p = sma_firmware(65535,65535);
+    assert!(p.status == 1 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_17() {
+    let p = sma_firmware(65535,4);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_18() {
+    let p = sma_firmware(0,65535);
+    assert!(p.status == 2 && p.major == 0 && p.minor == 0 && p.build == 255 && p.release_code == 255 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_19() {
+    let p = sma_firmware(64005,2564);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_20() {
+    let p = sma_firmware(2565,2564);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_21() {
+    let p = sma_firmware(61445,2564);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_22() {
+    let p = sma_firmware(501,2564);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_23() {
+    let p = sma_firmware(271,2564);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_24() {
+    let p = sma_firmware(421,2564);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_25() {
+    let p = sma_firmware(261,43524);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 170 && p.release_code == 4 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_26() {
+    let p = sma_firmware(261,2820);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 11 && p.release_code == 4 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_27() {
+    let p = sma_firmware(261,61444);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 240 && p.release_code == 4 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_fw_28() {
+    let p = sma_firmware(261,2575);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 10 && p.release_code == 15 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_29() {
+    let p = sma_firmware(43981,61190);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_fw_30() {
+    let p = sma_firmware(39321,39174);
+    assert!(p.status == 2 && p.major == 99 && p.minor == 99 && p.build == 153 && p.release_code == 6 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_0() {
+    let p = sma_firmware(8553,5633);
+    assert!(p.status == 2 && p.major == 21 && p.minor == 69 && p.build == 22 && p.release_code == 1 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_1() {
+    let p = sma_firmware(34721,27653);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_2() {
+    let p = sma_firmware(25345,37383);
+    assert!(p.status == 2 && p.major == 63 && p.minor == 1 && p.build == 146 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_3() {
+    let p = sma_firmware(17261,2049);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_4() {
+    let p = sma_firmware(777,19975);
+    assert!(p.status == 2 && p.major == 3 && p.minor == 9 && p.build == 78 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_5() {
+    let p = sma_firmware(3881,58377);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_6() {
+    let p = sma_firmware(25481,18947);
+    assert!(p.status == 2 && p.major == 63 && p.minor == 89 && p.build == 74 && p.release_code == 3 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_7() {
+    let p = sma_firmware(52197,7);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_8() {
+    let p = sma_firmware(1379,34313);
+    assert!(p.status == 2 && p.major == 5 && p.minor == 63 && p.build == 134 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_9() {
+    let p = sma_firmware(34721,23561);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_10() {
+    let p = sma_firmware(9603,515);
+    assert!(p.status == 2 && p.major == 25 && p.minor == 83 && p.build == 2 && p.release_code == 3 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_11() {
+    let p = sma_firmware(17261,63493);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_12() {
+    let p = sma_firmware(807,48643);
+    assert!(p.status == 2 && p.major == 3 && p.minor == 27 && p.build == 190 && p.release_code == 3 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_13() {
+    let p = sma_firmware(3881,54279);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_14() {
+    let p = sma_firmware(34181,47625);
+    assert!(p.status == 2 && p.major == 85 && p.minor == 85 && p.build == 186 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_15() {
+    let p = sma_firmware(52197,61443);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_16() {
+    let p = sma_firmware(34051,62985);
+    assert!(p.status == 2 && p.major == 85 && p.minor == 3 && p.build == 246 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_17() {
+    let p = sma_firmware(34721,19461);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_18() {
+    let p = sma_firmware(25351,29193);
+    assert!(p.status == 2 && p.major == 63 && p.minor == 7 && p.build == 114 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_19() {
+    let p = sma_firmware(17261,59393);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_20() {
+    let p = sma_firmware(25989,11779);
+    assert!(p.status == 2 && p.major == 65 && p.minor == 85 && p.build == 46 && p.release_code == 3 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_21() {
+    let p = sma_firmware(3881,50181);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_22() {
+    let p = sma_firmware(2307,10753);
+    assert!(p.status == 2 && p.major == 9 && p.minor == 3 && p.build == 42 && p.release_code == 1 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_23() {
+    let p = sma_firmware(52197,57347);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_24() {
+    let p = sma_firmware(9509,26113);
+    assert!(p.status == 2 && p.major == 25 && p.minor == 25 && p.build == 102 && p.release_code == 1 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_25() {
+    let p = sma_firmware(34721,15365);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_26() {
+    let p = sma_firmware(8547,57863);
+    assert!(p.status == 2 && p.major == 21 && p.minor == 63 && p.build == 226 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_27() {
+    let p = sma_firmware(17261,55303);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_28() {
+    let p = sma_firmware(17799,40457);
+    assert!(p.status == 2 && p.major == 45 && p.minor == 87 && p.build == 158 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_29() {
+    let p = sma_firmware(3881,46081);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_30() {
+    let p = sma_firmware(33063,39429);
+    assert!(p.status == 2 && p.major == 81 && p.minor == 27 && p.build == 154 && p.release_code == 5 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_31() {
+    let p = sma_firmware(52197,53255);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_32() {
+    let p = sma_firmware(18693,54785);
+    assert!(p.status == 2 && p.major == 49 && p.minor == 5 && p.build == 214 && p.release_code == 1 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_33() {
+    let p = sma_firmware(34721,11267);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_34() {
+    let p = sma_firmware(2439,21001);
+    assert!(p.status == 2 && p.major == 9 && p.minor == 87 && p.build == 82 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_35() {
+    let p = sma_firmware(17261,51201);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_36() {
+    let p = sma_firmware(34567,3589);
+    assert!(p.status == 2 && p.major == 87 && p.minor == 7 && p.build == 14 && p.release_code == 5 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_37() {
+    let p = sma_firmware(3881,41993);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_38() {
+    let p = sma_firmware(10529,2569);
+    assert!(p.status == 2 && p.major == 29 && p.minor == 21 && p.build == 10 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_39() {
+    let p = sma_firmware(52197,49161);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_40() {
+    let p = sma_firmware(355,17925);
+    assert!(p.status == 2 && p.major == 1 && p.minor == 63 && p.build == 70 && p.release_code == 5 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_41() {
+    let p = sma_firmware(34721,7171);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_42() {
+    let p = sma_firmware(10595,49671);
+    assert!(p.status == 2 && p.major == 29 && p.minor == 63 && p.build == 194 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_43() {
+    let p = sma_firmware(17261,47107);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_44() {
+    let p = sma_firmware(2409,32263);
+    assert!(p.status == 2 && p.major == 9 && p.minor == 69 && p.build == 126 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_45() {
+    let p = sma_firmware(3881,37893);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_46() {
+    let p = sma_firmware(2439,31237);
+    assert!(p.status == 2 && p.major == 9 && p.minor == 87 && p.build == 122 && p.release_code == 5 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_47() {
+    let p = sma_firmware(52197,45063);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_48() {
+    let p = sma_firmware(1409,46599);
+    assert!(p.status == 2 && p.major == 5 && p.minor == 81 && p.build == 182 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_49() {
+    let p = sma_firmware(34721,3081);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_50() {
+    let p = sma_firmware(35171,12807);
+    assert!(p.status == 2 && p.major == 89 && p.minor == 63 && p.build == 50 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_51() {
+    let p = sma_firmware(17261,43017);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_52() {
+    let p = sma_firmware(34697,60937);
+    assert!(p.status == 2 && p.major == 87 && p.minor == 89 && p.build == 238 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_53() {
+    let p = sma_firmware(3881,33795);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_54() {
+    let p = sma_firmware(17253,59913);
+    assert!(p.status == 2 && p.major == 43 && p.minor == 65 && p.build == 234 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_55() {
+    let p = sma_firmware(52197,40961);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_56() {
+    let p = sma_firmware(17251,9731);
+    assert!(p.status == 2 && p.major == 43 && p.minor == 63 && p.build == 38 && p.release_code == 3 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_57() {
+    let p = sma_firmware(34721,64513);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_58() {
+    let p = sma_firmware(26921,41481);
+    assert!(p.status == 2 && p.major == 69 && p.minor == 29 && p.build == 162 && p.release_code == 9 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_59() {
+    let p = sma_firmware(17261,38917);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_60() {
+    let p = sma_firmware(1895,24069);
+    assert!(p.status == 2 && p.major == 7 && p.minor == 67 && p.build == 94 && p.release_code == 5 && p.known_release == true);
+}
+
+#[test]
+fn sma_firmware_oracle_61() {
+    let p = sma_firmware(3881,29703);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_62() {
+    let p = sma_firmware(25445,23047);
+    assert!(p.status == 2 && p.major == 63 && p.minor == 65 && p.build == 90 && p.release_code == 7 && p.known_release == false);
+}
+
+#[test]
+fn sma_firmware_oracle_63() {
+    let p = sma_firmware(52197,36865);
+    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
+}
