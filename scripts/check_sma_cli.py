@@ -29,6 +29,7 @@ def word(c):
 def fw(c):
     h,l=c["high"],c["low"]
     z=lambda s:dict(status=s,major=0,minor=0,build=0,release_code=0,known_release=False)
+    if not 0<=h<=65535 or not 0<=l<=65535: return z(0)
     if h==65535 and l==65535: return z(1)
     v=f"{h:04x}"
     if not v.isdecimal(): return z(0)
@@ -37,7 +38,7 @@ def check(c,is_fw):
     expected=fw(c) if is_fw else word(c)
     assert c["expected"]==expected,(c,expected)
     vals=[2,c["high"],c["low"]] if is_fw else [1,c["type"],c["count"],c["scale"],*c["words"]]
-    malformed=any(not 0<=i<=4294967295 for i in vals) or (not is_fw and (len(c["words"])!=4 or any(not 0<=i<=65535 for i in c["words"])))
+    malformed=any(not 0<=i<=4294967295 for i in vals) or (is_fw and (c["high"]>65535 or c["low"]>65535)) or (not is_fw and (len(c["words"])!=4 or any(not 0<=i<=65535 for i in c["words"])))
     p=subprocess.run(BIN+list(map(str,vals)),capture_output=True,timeout=5)
     if malformed:
         assert p.returncode==2 and not p.stdout,(c,p)

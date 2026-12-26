@@ -752,11 +752,6 @@ fn sma_firmware_fw_14() {
     assert!(p.status == 2 && p.major == 1 && p.minor == 5 && p.build == 10 && p.release_code == 128 && p.known_release == false);
 }
 
-#[test]
-fn sma_firmware_fw_15() {
-    let p = sma_firmware(4294967295,null);
-    assert!(p.status == 0 && p.major == 0 && p.minor == 0 && p.build == 0 && p.release_code == 0 && p.known_release == false);
-}
 
 #[test]
 fn sma_firmware_fw_16() {

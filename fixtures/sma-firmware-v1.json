@@ -188,7 +188,7 @@
     {
       "name": "fw_15",
       "high": 4294967295,
-      "low": null,
+      "low": 0,
       "expected": {
         "status": 0,
         "major": 0,
