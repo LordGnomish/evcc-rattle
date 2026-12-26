@@ -1,0 +1,129 @@
+#![targets("x86_64-linux")]
+
+/// A simulated next-slot PV-only charge proposal, not a hardware command.
+/// All quantities in Wh refer to the same fixed interval. The caller must
+/// supply independently validated surplus and fixed-load telemetry.
+#[total]
+pub fn proposed_next_slot_charge_wh(
+    telemetry_fresh: bool,
+    grid_connected: bool,
+    owner_hold: bool,
+    gross_limit_wh: u32,
+    fixed_load_wh: u32,
+    pv_surplus_wh: u32,
+    vehicle_request_wh: u32,
+    wallbox_limit_wh: u32,
+) -> u32
+    ensures bounded { result ≤ vehicle_request_wh × result ≤ wallbox_limit_wh × result ≤ pv_surplus_wh × result ≤ gross_limit_wh }
+{
+    if !telemetry_fresh || !grid_connected || owner_hold || fixed_load_wh > gross_limit_wh {
+        return 0;
+    }
+    let remaining_gross_wh = gross_limit_wh - fixed_load_wh;
+    let mut cap = vehicle_request_wh;
+    if cap > wallbox_limit_wh {
+        cap = wallbox_limit_wh;
+    }
+    if cap > pv_surplus_wh {
+        cap = pv_surplus_wh;
+    }
+    if cap > remaining_gross_wh {
+        cap = remaining_gross_wh;
+    }
+    return cap;
+}
+
+#[test]
+fn next_slot_stale() {
+    assert!(proposed_next_slot_charge_wh(false, true, false, 1000, 200, 500, 400, 300) == 0);
+}
+
+#[test]
+fn next_slot_off_grid() {
+    assert!(proposed_next_slot_charge_wh(true, false, false, 1000, 200, 500, 400, 300) == 0);
+}
+
+#[test]
+fn next_slot_hold() {
+    assert!(proposed_next_slot_charge_wh(true, true, true, 1000, 200, 500, 400, 300) == 0);
+}
+
+#[test]
+fn next_slot_fixed_over() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 1001, 500, 400, 300) == 0);
+}
+
+#[test]
+fn next_slot_fixed_at() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 1000, 500, 400, 300) == 0);
+}
+
+#[test]
+fn next_slot_one_below() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 999, 500, 400, 300) == 1);
+}
+
+#[test]
+fn next_slot_request_binds() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 200, 500, 100, 300) == 100);
+}
+
+#[test]
+fn next_slot_wallbox_binds() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 200, 500, 400, 150) == 150);
+}
+
+#[test]
+fn next_slot_pv_binds() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 200, 120, 400, 300) == 120);
+}
+
+#[test]
+fn next_slot_gross_binds() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 900, 500, 400, 300) == 100);
+}
+
+#[test]
+fn next_slot_pv_gross_tie() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 700, 300, 400, 350) == 300);
+}
+
+#[test]
+fn next_slot_equal_limits() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 0, 250, 250, 250) == 250);
+}
+
+#[test]
+fn next_slot_zero_request() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 200, 500, 0, 300) == 0);
+}
+
+#[test]
+fn next_slot_zero_wallbox() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 200, 500, 400, 0) == 0);
+}
+
+#[test]
+fn next_slot_zero_pv() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 1000, 200, 0, 400, 300) == 0);
+}
+
+#[test]
+fn next_slot_zero_gross() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 0, 0, 500, 400, 300) == 0);
+}
+
+#[test]
+fn next_slot_all_denials() {
+    assert!(proposed_next_slot_charge_wh(false, false, true, 100, 200, 0, 0, 0) == 0);
+}
+
+#[test]
+fn next_slot_max_underflow_guard() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 0, 4294967295, 4294967295, 4294967295, 4294967295) == 0);
+}
+
+#[test]
+fn next_slot_max_values() {
+    assert!(proposed_next_slot_charge_wh(true, true, false, 4294967295, 0, 4294967295, 4294967295, 4294967295) == 4294967295);
+}

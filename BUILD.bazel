@@ -25,3 +25,16 @@ rattle_test(
     size = "small",
     crate = ":energy_policy",
 )
+
+rattle_library(
+    name = "next_slot",
+    root = "src/next_slot.rt",
+    srcs = ["src/next_slot.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "next_slot_test",
+    size = "small",
+    crate = ":next_slot",
+)
