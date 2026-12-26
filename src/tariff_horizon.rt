@@ -29,7 +29,8 @@ pub fn tariff_plan(n: u32, interval_min: u32, deadline: u32, goal: u32, fresh: b
     let mut available: u32 = 0;
     i = 0;
     while i < limit {
-        available = available + caps[i];
+        let Some(next_available) = available.checked_add(caps[i]) else { return empty_plan(3, 0); };
+        available = next_available;
         i = i + 1;
     }
     if available < goal { return empty_plan(1, goal - available); }
@@ -41,16 +42,19 @@ pub fn tariff_plan(n: u32, interval_min: u32, deadline: u32, goal: u32, fresh: b
         let mut j: usize = 0;
         while j < limit {
             if caps[j] > 0 && output.allocation[j] == 0 {
-                if best == 192 || prices[j] < prices[best] { best = j; }
+                if best >= 192 { best = j; }
+                else if prices[j] < prices[best] { best = j; }
             }
             j = j + 1;
         }
-        if best == 192 { return empty_plan(3, 0); }
+        if best >= 192 { return empty_plan(3, 0); }
         let mut take = caps[best];
         if take > remaining { take = remaining; }
         output.allocation[best] = take;
         remaining = remaining - take;
-        output.cost_nano_eur = output.cost_nano_eur + prices[best] * (take as i64);
+        let Some(slot_cost) = prices[best].checked_mul(take as i64) else { return empty_plan(3, 0); };
+        let Some(next_cost) = output.cost_nano_eur.checked_add(slot_cost) else { return empty_plan(3, 0); };
+        output.cost_nano_eur = next_cost;
         step = step + 1;
     }
     if remaining != 0 { return empty_plan(3, 0); }
