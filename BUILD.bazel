@@ -199,3 +199,16 @@ rattle_binary(
     srcs = ["src/physical_main.rt"],
     deps = [":physical_slot", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "sma_word",
+    root = "src/sma_word.rt",
+    srcs = ["src/sma_word.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "sma_word_test",
+    size = "small",
+    crate = ":sma_word",
+)

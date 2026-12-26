@@ -1,0 +1,652 @@
+#![targets("x86_64-linux")]
+
+/// SMA ennexOS generic word representation, vendor document
+/// SMAModbus-ennexOS-TI-en-14 sections 3.4.3, 3.4.5, 3.4.6.
+/// No register address, unit, firmware applicability or state inference.
+#[derive(Copy, Clone)]
+pub struct SmaWord { pub status: u32, pub negative: bool, pub magnitude: u64, pub scale: u32 }
+fn empty_sma(status:u32)->SmaWord { return SmaWord {status,negative:false,magnitude:0,scale:0}; }
+pub fn sma_word(kind:u32,count:u32,scale:u32,words:[u16;4])->SmaWord {
+    let width = if kind == 1 || kind == 3 { 1 } else if kind == 2 || kind == 4 || kind == 5 { 2 } else if kind == 6 { 4 } else { 0 };
+    if width == 0 || count != width || scale > 4 || (kind == 5 && scale != 0) { return empty_sma(0); }
+    let mut raw:u64=0;
+    let mut i:usize=0;
+    while i < 4 {
+        if i >= count as usize {
+            if words[i] != 0 { return empty_sma(0); }
+        } else {
+            let Some(high) = raw.checked_mul(65536) else { return empty_sma(0); };
+            let Some(next) = high.checked_add(words[i] as u64) else { return empty_sma(0); };
+            raw=next;
+        }
+        i=i+1;
+    }
+    if (kind == 1 && raw == 32768) || (kind == 2 && raw == 2147483648) || (kind == 3 && raw == 65535) || ((kind == 4 || kind == 5) && raw == 4294967295) || (kind == 5 && raw == 16777213) || (kind == 6 && raw == 18446744073709551615u64) { return empty_sma(1); }
+    if kind == 1 && raw > 32768 {
+        let Some(magnitude) = 65536u64.checked_sub(raw) else { return empty_sma(0); };
+        return SmaWord {status:2,negative:true,magnitude,scale};
+    }
+    if kind == 2 && raw > 2147483648 {
+        let Some(magnitude) = 4294967296u64.checked_sub(raw) else { return empty_sma(0); };
+        return SmaWord {status:2,negative:true,magnitude,scale};
+    }
+    return SmaWord {status:2,negative:false,magnitude:raw,scale};
+}
+
+#[test]
+fn sma_s16_zero_scale2() {
+    let p = sma_word(1,1,2,[0,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 0u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_s16_pos_max_7fff() {
+    let p = sma_word(1,1,0,[32767,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 32767u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s16_min_non_nan_8001() {
+    let p = sma_word(1,1,0,[32769,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 32767u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s16_nan_8000() {
+    let p = sma_word(1,1,0,[32768,0,0,0]);
+    assert!(p.status == 1 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s16_neg_one_ffff_scale1() {
+    let p = sma_word(1,1,1,[65535,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 1u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_s16_endian_1234() {
+    let p = sma_word(1,1,0,[4660,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 4660u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s16_endian_3412() {
+    let p = sma_word(1,1,0,[13330,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 13330u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s32_max_7fffffff() {
+    let p = sma_word(2,2,0,[32767,65535,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 2147483647u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s32_min_non_nan_80000001() {
+    let p = sma_word(2,2,0,[32768,1,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 2147483647u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s32_nan_80000000() {
+    let p = sma_word(2,2,0,[32768,0,0,0]);
+    assert!(p.status == 1 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s32_neg_one_ffffffff() {
+    let p = sma_word(2,2,0,[65535,65535,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 1u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s32_msw_first_00010002() {
+    let p = sma_word(2,2,0,[1,2,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 65538u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s32_word_reversed_00020001() {
+    let p = sma_word(2,2,0,[2,1,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 131073u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u16_zero() {
+    let p = sma_word(3,1,0,[0,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u16_max_non_nan_fffe_scale3() {
+    let p = sma_word(3,1,3,[65534,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 65534u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_u16_nan_ffff() {
+    let p = sma_word(3,1,0,[65535,0,0,0]);
+    assert!(p.status == 1 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u16_same_bits_as_s16_nan_8000() {
+    let p = sma_word(3,1,4,[32768,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 32768u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_u32_max_non_nan_fffffffe() {
+    let p = sma_word(4,2,0,[65535,65534,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 4294967294u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u32_nan_ffffffff() {
+    let p = sma_word(4,2,0,[65535,65535,0,0]);
+    assert!(p.status == 1 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u32_same_bits_as_s32_nan_80000000() {
+    let p = sma_word(4,2,2,[32768,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 2147483648u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_tag_nan_00fffffd() {
+    let p = sma_word(5,2,0,[255,65533,0,0]);
+    assert!(p.status == 1 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_tag_all_ones_missing() {
+    let p = sma_word(5,2,0,[65535,65535,0,0]);
+    assert!(p.status == 1 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_tag_adjacent_above_sentinel_valid_00fffffe() {
+    let p = sma_word(5,2,0,[255,65534,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 16777214u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_tag_sentinel_bits_valid_in_u32() {
+    let p = sma_word(4,2,0,[255,65533,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 16777213u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u64_zero() {
+    let p = sma_word(6,4,0,[0,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u64_nan_all_ones() {
+    let p = sma_word(6,4,0,[65535,65535,65535,65535]);
+    assert!(p.status == 1 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u64_max_non_nan_scale4() {
+    let p = sma_word(6,4,4,[65535,65535,65535,65534]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 18446744073709551614u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_u64_above_signed_max_8000000000000000() {
+    let p = sma_word(6,4,0,[32768,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 9223372036854775808u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_u64_word_order_0001000200030004() {
+    let p = sma_word(6,4,1,[1,2,3,4]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 281483566841860u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_invalid_s32_count_too_small_with_zero_tail() {
+    let p = sma_word(2,1,0,[1,0,0,0]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_invalid_u16_count_too_large_with_zero_tail() {
+    let p = sma_word(3,2,0,[7,0,0,0]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_invalid_s16_nonzero_tail_word2() {
+    let p = sma_word(1,1,0,[7,0,1,0]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_invalid_u32_nonzero_tail_word3() {
+    let p = sma_word(4,2,1,[7,8,0,9]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_invalid_scale_above_4() {
+    let p = sma_word(1,1,5,[7,0,0,0]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_invalid_tag_nonzero_scale() {
+    let p = sma_word(5,2,1,[0,42,0,0]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_invalid_unknown_type_7() {
+    let p = sma_word(7,1,0,[1,0,0,0]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_invalid_u64_count3_with_zero_tail() {
+    let p = sma_word(6,3,0,[1,0,0,0]);
+    assert!(p.status == 0 && p.negative == false && p.magnitude == 0u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_s32_twos_complement_minus2_scale4() {
+    let p = sma_word(2,2,4,[65535,65534,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 2u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_tag_adjacent_below_sentinel_valid_00fffffc() {
+    let p = sma_word(5,2,0,[255,65532,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 16777212u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_00() {
+    let p = sma_word(1,1,3,[63573,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 1963u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_01() {
+    let p = sma_word(2,2,2,[42319,53858,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 1521495454u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_02() {
+    let p = sma_word(3,1,1,[17380,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 17380u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_03() {
+    let p = sma_word(4,2,1,[60086,25245,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 3937821341u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_04() {
+    let p = sma_word(5,2,0,[44759,32330,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 2933358154u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_05() {
+    let p = sma_word(6,4,4,[55585,8204,23547,41246]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 15645821817916727582u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_06() {
+    let p = sma_word(1,1,0,[19968,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 19968u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_07() {
+    let p = sma_word(2,2,2,[42802,23785,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 1489871639u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_08() {
+    let p = sma_word(3,1,0,[15107,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 15107u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_09() {
+    let p = sma_word(4,2,1,[12845,28072,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 841837992u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_10() {
+    let p = sma_word(5,2,0,[60698,22961,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 3977927089u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_11() {
+    let p = sma_word(6,4,1,[1884,64267,5358,55157]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 530574881137284981u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_12() {
+    let p = sma_word(1,1,1,[29039,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 29039u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_13() {
+    let p = sma_word(2,2,0,[61305,21124,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 277261692u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_14() {
+    let p = sma_word(3,1,4,[4694,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 4694u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_15() {
+    let p = sma_word(4,2,0,[11256,65271,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 737738487u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_16() {
+    let p = sma_word(5,2,0,[15937,684,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1044447916u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_17() {
+    let p = sma_word(6,4,1,[40475,48318,15621,2720]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 11392907207617350304u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_18() {
+    let p = sma_word(1,1,4,[44242,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 21294u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_19() {
+    let p = sma_word(2,2,3,[47060,49443,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 1210793693u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_20() {
+    let p = sma_word(3,1,1,[15693,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 15693u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_21() {
+    let p = sma_word(4,2,3,[19719,42682,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1292347066u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_22() {
+    let p = sma_word(5,2,0,[4604,17707,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 301745451u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_23() {
+    let p = sma_word(6,4,4,[39054,18069,59120,19855]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 10992801350096539023u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_24() {
+    let p = sma_word(1,1,4,[49305,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 16231u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_25() {
+    let p = sma_word(2,2,2,[18995,2550,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1244858870u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_26() {
+    let p = sma_word(3,1,3,[9368,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 9368u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_27() {
+    let p = sma_word(4,2,1,[61834,13153,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 4052366177u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_28() {
+    let p = sma_word(5,2,0,[61499,43102,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 4030441566u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_29() {
+    let p = sma_word(6,4,2,[62501,5952,41375,33394]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 17592493085749641842u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_30() {
+    let p = sma_word(1,1,3,[15988,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 15988u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_31() {
+    let p = sma_word(2,2,1,[5062,55405,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 331798637u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_32() {
+    let p = sma_word(3,1,4,[13607,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 13607u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_33() {
+    let p = sma_word(4,2,3,[17393,27804,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1139895452u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_34() {
+    let p = sma_word(5,2,0,[60462,17845,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 3962455477u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_35() {
+    let p = sma_word(6,4,1,[39824,14767,39746,8633]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 11209522898912027065u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_36() {
+    let p = sma_word(1,1,2,[59475,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 6061u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_37() {
+    let p = sma_word(2,2,0,[23549,27960,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1543335224u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_38() {
+    let p = sma_word(3,1,1,[25386,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 25386u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_39() {
+    let p = sma_word(4,2,3,[47084,21083,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 3085718107u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_40() {
+    let p = sma_word(5,2,0,[15173,29664,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 994407392u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_41() {
+    let p = sma_word(6,4,3,[5567,10258,10313,5396]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1567015253798622484u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_42() {
+    let p = sma_word(1,1,0,[17254,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 17254u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_43() {
+    let p = sma_word(2,2,3,[20360,11591,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1334324551u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_44() {
+    let p = sma_word(3,1,3,[37137,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 37137u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_45() {
+    let p = sma_word(4,2,0,[2411,4046,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 158011342u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_46() {
+    let p = sma_word(5,2,0,[41008,13775,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 2687514063u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_47() {
+    let p = sma_word(6,4,3,[10466,4825,24164,38515]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 2945937831054579315u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_48() {
+    let p = sma_word(1,1,4,[53021,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 12515u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_49() {
+    let p = sma_word(2,2,3,[20311,42186,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1331143882u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_50() {
+    let p = sma_word(3,1,3,[35468,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 35468u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_51() {
+    let p = sma_word(4,2,1,[61342,4709,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 4020114021u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_52() {
+    let p = sma_word(5,2,0,[39391,40370,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 2581568946u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_53() {
+    let p = sma_word(6,4,0,[57705,15284,45955,17158]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 16242579178380280582u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_54() {
+    let p = sma_word(1,1,4,[36904,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 28632u64 && p.scale == 4);
+}
+
+#[test]
+fn sma_oracle_55() {
+    let p = sma_word(2,2,2,[45978,28209,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 1281724879u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_56() {
+    let p = sma_word(3,1,0,[33675,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 33675u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_57() {
+    let p = sma_word(4,2,2,[62453,62672,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 4092982480u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_58() {
+    let p = sma_word(5,2,0,[34434,37881,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 2256704505u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_59() {
+    let p = sma_word(6,4,1,[44292,21651,53462,53821]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 12467182662309040701u64 && p.scale == 1);
+}
+
+#[test]
+fn sma_oracle_60() {
+    let p = sma_word(1,1,3,[57207,0,0,0]);
+    assert!(p.status == 2 && p.negative == true && p.magnitude == 8329u64 && p.scale == 3);
+}
+
+#[test]
+fn sma_oracle_61() {
+    let p = sma_word(2,2,2,[29377,44332,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 1925295404u64 && p.scale == 2);
+}
+
+#[test]
+fn sma_oracle_62() {
+    let p = sma_word(3,1,0,[19262,0,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 19262u64 && p.scale == 0);
+}
+
+#[test]
+fn sma_oracle_63() {
+    let p = sma_word(4,2,2,[7456,11775,0,0]);
+    assert!(p.status == 2 && p.negative == false && p.magnitude == 488648191u64 && p.scale == 2);
+}
