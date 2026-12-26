@@ -74,3 +74,12 @@ pub fn tesla_soc_usable(soc_tenths_pct: u16, identity_verified: bool, telemetry_
 {
     return soc_tenths_pct <= 1000 && identity_verified && telemetry_fresh;
 }
+
+// Native reference vectors; no Python translator, device I/O or production code.
+#[test]
+fn sma_u32_available_reference_vectors() {
+    assert!(sma_u32_available(0));
+    assert!(sma_u32_available(1));
+    assert!(sma_u32_available(4294967294));
+    assert!(!sma_u32_available(4294967295));
+}

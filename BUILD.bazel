@@ -1,6 +1,20 @@
-load("@rattle//bazel:rules.bzl", "rattle_library")
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "energy_policy",
     deps = ["@rattle//library/std"],
+)
+
+# Native-only first contract smoke; does not build the Python reference or devices.
+rattle_library(
+    name = "adapter_contracts",
+    root = "src/adapters.rt",
+    srcs = ["src/adapters.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "adapter_contracts_test",
+    size = "small",
+    crate = ":adapter_contracts",
 )
