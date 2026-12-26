@@ -1,0 +1,60 @@
+#![targets("x86_64-linux")]
+
+use goe_quality::goe_quality;
+
+/// One-shot normalized observation, no device access.
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let Some(a0) = args.next() else { return 2; };
+    let Ok(v0) = a0.parse::<u32>() else { return 2; };
+    if format!("{v0}").as_str() != a0.as_str() { return 2; }
+    let Some(a1) = args.next() else { return 2; };
+    let Ok(v1) = a1.parse::<u32>() else { return 2; };
+    if format!("{v1}").as_str() != a1.as_str() { return 2; }
+    let Some(a2) = args.next() else { return 2; };
+    let Ok(v2) = a2.parse::<u32>() else { return 2; };
+    if format!("{v2}").as_str() != a2.as_str() { return 2; }
+    let Some(a3) = args.next() else { return 2; };
+    let Ok(v3) = a3.parse::<u32>() else { return 2; };
+    if format!("{v3}").as_str() != a3.as_str() { return 2; }
+    let Some(a4) = args.next() else { return 2; };
+    let Ok(v4) = a4.parse::<u32>() else { return 2; };
+    if format!("{v4}").as_str() != a4.as_str() { return 2; }
+    let Some(a5) = args.next() else { return 2; };
+    let Ok(v5) = a5.parse::<u32>() else { return 2; };
+    if format!("{v5}").as_str() != a5.as_str() { return 2; }
+    let Some(a6) = args.next() else { return 2; };
+    let Ok(v6) = a6.parse::<u32>() else { return 2; };
+    if format!("{v6}").as_str() != a6.as_str() { return 2; }
+    let Some(a7) = args.next() else { return 2; };
+    let Ok(v7) = a7.parse::<u32>() else { return 2; };
+    if format!("{v7}").as_str() != a7.as_str() { return 2; }
+    let Some(a8) = args.next() else { return 2; };
+    let Ok(v8) = a8.parse::<u32>() else { return 2; };
+    if format!("{v8}").as_str() != a8.as_str() { return 2; }
+    let Some(a9) = args.next() else { return 2; };
+    let Ok(v9) = a9.parse::<u32>() else { return 2; };
+    if format!("{v9}").as_str() != a9.as_str() { return 2; }
+    let Some(a10) = args.next() else { return 2; };
+    let Ok(v10) = a10.parse::<u32>() else { return 2; };
+    if format!("{v10}").as_str() != a10.as_str() { return 2; }
+    let Some(a11) = args.next() else { return 2; };
+    let Ok(v11) = a11.parse::<u32>() else { return 2; };
+    if format!("{v11}").as_str() != a11.as_str() { return 2; }
+    let Some(a12) = args.next() else { return 2; };
+    let Ok(v12) = a12.parse::<u32>() else { return 2; };
+    if format!("{v12}").as_str() != a12.as_str() { return 2; }
+    let Some(a13) = args.next() else { return 2; };
+    let Ok(v13) = a13.parse::<u32>() else { return 2; };
+    if format!("{v13}").as_str() != a13.as_str() { return 2; }
+    let Some(a14) = args.next() else { return 2; };
+    let Ok(v14) = a14.parse::<u32>() else { return 2; };
+    if format!("{v14}").as_str() != a14.as_str() { return 2; }
+    if args.next().is_some() || v0 > 1 || v1 > 1 || v2 > 1 || v3 > 1 || v4 > 1 { return 2; }
+    let class = goe_quality(v0 == 1, v1 == 1, v2 == 1, v3 == 1, v4 == 1, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14);
+    let valid = class != 0;
+    println!("{{\"class\":{class},\"valid\":{valid},\"mode\":\"shadow_only\"}}");
+    return 0;
+}

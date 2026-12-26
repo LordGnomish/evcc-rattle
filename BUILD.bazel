@@ -79,3 +79,10 @@ rattle_test(
     size = "small",
     crate = ":goe_quality",
 )
+
+rattle_binary(
+    name = "goe_shadow",
+    root = "src/goe_main.rt",
+    srcs = ["src/goe_main.rt"],
+    deps = [":goe_quality", "@rattle//library/std"],
+)
