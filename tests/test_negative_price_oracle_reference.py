@@ -1,12 +1,13 @@
 """Canonical F5 negative-tariff and genuine storage-shift oracle evidence."""
 from dataclasses import replace
-from pathlib import Path
-import sys
+try:
+    from tests.oracle_test_support import add_simulator_to_path
+except ModuleNotFoundError:  # Support direct test-file execution.
+    from oracle_test_support import add_simulator_to_path
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "simulator"))
+add_simulator_to_path()
 
 from negative_price_oracle_reference import (  # noqa: E402
     PROFILE, Scenario, Stats, Step, immediate_baseline,

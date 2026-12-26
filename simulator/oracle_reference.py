@@ -119,7 +119,7 @@ def _action_count(slot: Slot) -> int:
 
 
 def slot_actions(slot: Slot) -> tuple[Action, ...]:
-    """Materialize only the bounded product; simultaneous pairs are excluded.
+    """Directly materialize bounded non-simultaneous actions in product order.
 
     DP `examined` counts prefix/action transitions after this exclusion, not
     raw charge/discharge pairs. Brute-force `examined` counts complete paths.
@@ -128,8 +128,15 @@ def slot_actions(slot: Slot) -> tuple[Action, ...]:
         raise ValueError("slot must be a Slot")
     if len(slot.charge_domain) * len(slot.discharge_domain) > MAX_ACTION_PAIRS_PER_SLOT:
         raise ValueError("action cross-product outside admission bounds")
-    return tuple(Action(c, d) for c, d in product(
-        slot.charge_domain, slot.discharge_domain) if not (c and d))
+    actions = []
+    has_zero_discharge = 0 in slot.discharge_domain
+    for charge in slot.charge_domain:
+        if charge == 0:
+            actions.extend(Action(0, discharge)
+                           for discharge in slot.discharge_domain)
+        elif has_zero_discharge:
+            actions.append(Action(charge, 0))
+    return tuple(actions)
 
 
 def advance(scenario: Scenario, slot_index: int, prefix: Schedule,

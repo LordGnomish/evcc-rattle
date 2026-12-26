@@ -6,7 +6,6 @@ base over-budget is infeasible without an assumed battery rescue. No heuristic,
 Rattle or other oracle imports; partial enumeration is never infeasible.
 """
 from dataclasses import dataclass
-from itertools import product
 
 PROFILE = "v04-conservative"
 MAX_ENERGY_WH = 2000
@@ -92,15 +91,17 @@ def _action_count(scenario):
 
 
 def slot_actions(scenario):
-    """Materialize only the admitted product, excluding simultaneous flows."""
+    """Directly materialize admitted actions in the previous product order."""
     if type(scenario) is not Scenario:
         raise ValueError("scenario must be a Scenario")
     if ((scenario.charge_limit_wh + 1) * (scenario.discharge_limit_wh + 1)
             > MAX_ACTION_PAIRS):
         raise ValueError("action cross-product outside admission bounds")
-    return tuple(Action(c, d) for c, d in product(
-        range(scenario.charge_limit_wh + 1),
-        range(scenario.discharge_limit_wh + 1)) if not (c and d))
+    return ((Action(0, 0),)
+            + tuple(Action(0, discharge)
+                    for discharge in range(1, scenario.discharge_limit_wh + 1))
+            + tuple(Action(charge, 0)
+                    for charge in range(1, scenario.charge_limit_wh + 1)))
 
 
 def _candidate(scenario, action):
