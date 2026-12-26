@@ -93,3 +93,16 @@ rattle_binary(
     srcs = ["src/modbus_loopback.rt"],
     deps = ["@rattle//library/std"],
 )
+
+rattle_library(
+    name = "modbus_read_frame",
+    root = "src/modbus_read_frame.rt",
+    srcs = ["src/modbus_read_frame.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "modbus_read_frame_test",
+    size = "small",
+    crate = ":modbus_read_frame",
+)
