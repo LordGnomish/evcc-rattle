@@ -172,3 +172,10 @@ rattle_test(
     size = "small",
     crate = ":joint_mincost",
 )
+
+rattle_binary(
+    name = "joint_cost_shadow",
+    root = "src/joint_cost_main.rt",
+    srcs = ["src/joint_cost_main.rt"],
+    deps = [":joint_mincost", "@rattle//library/std"],
+)
