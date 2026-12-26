@@ -5,8 +5,9 @@ Status: **source-only proposed specification; not implemented or executed**.
 Base for this specification: draft PR #1 at commit
 `7273ee29a8e51f0ae8dede087ace5966948e51e9`.
 Traceability: PR #1 comments 8070498180, 8074928238 and assignment
-8080161727. Mistral retains R15/I9/refactoring and the later runnable oracle
-implementation. This document does not modify or supersede PR #1.
+8080161727; PR #2 review comment 8080489084. Mistral retains
+R15/I9/refactoring and the later runnable oracle implementation. This document
+does not modify or supersede PR #1.
 
 ## 1. Scope and non-goals
 
@@ -54,23 +55,32 @@ is preferred for the two- and three-active-slot fixtures.
 A benchmark run must record the number of generated actions, feasible
 transitions, exact merged states and final feasible states. A count of zero
 final states is the only exhaustive basis for `infeasible`. Resource limits
-must produce `not_completed`, never `infeasible` or `optimal`.
+must produce `not_completed`, never `infeasible` or `optimal`. Fixture F9 is a
+mandatory small brute-force/DP equivalence and state-merge witness.
 
 ### 2.1 Rule profiles prevent false comparisons
 
 Every input and result must carry an explicit rule-profile identifier:
 
-- `v04-conservative`: the v0.4 rules, including continuous EV Wh allocation,
-  no spending of initial stored energy, and no battery discharge in a slot
-  with EV charging.
+- `v04-conservative`: the v0.4 hard laws, including continuous EV Wh
+  allocation, no spending of initial stored energy, no battery discharge in a
+  slot with EV charging, and mandatory export up to export capacity.
 - `ev-discrete-v1`: all `v04-conservative` rules except that EV allocation
-  uses the off-or-at-least-minimum rule in section 5. This is the strengthened
-  feasibility profile requested for the benchmark.
+  uses the off-or-at-least-minimum rule in section 5.4. Export remains
+  mandatory.
+- `v04-optional-curtailment`: the `v04-conservative` hard laws except that
+  export may be curtailed as in section 5.2. This is not the frozen reference
+  profile and must not be cost-compared with it as though semantics matched.
+- `ev-discrete-optional-curtailment-v1`: the discrete-EV profile with optional
+  curtailment instead of mandatory export.
 
-Costs may be compared only under the same profile and identical fixture. A
-continuous v0.4 schedule that is cheaper but violates `ev-discrete-v1` is
-`reference_invalid_under_profile`, not a better optimum. The current lack of
-an EV minimum-power rule is a declared model limitation, not evidence of a
+The optional-curtailment profiles are explicitly separated modeling choices,
+not new transport or output protocols. Costs may be compared only under the
+same complete profile and identical fixture. A continuous v0.4 schedule that
+is cheaper but violates `ev-discrete-v1` is `reference_invalid_under_profile`,
+not a better optimum. Likewise, avoiding a negative-sell export by optional
+curtailment is not a valid `v04-conservative` optimization. The current lack
+of an EV minimum-power rule is a declared model limitation, not evidence of a
 hardware fault or real-world loss.
 
 ## 3. Bounded fixture envelope
@@ -112,9 +122,9 @@ are benchmark limits, not physical or production limits.
 For interval duration `d` minutes:
 
 ```text
-demand_wh(p_w)       = ceil(p_w * d / 60)
-supply_or_cap_wh(p_w)= floor(p_w * d / 60)
-ceil_div(a, b)       = (a + b - 1) / b        for a >= 0, b > 0
+demand_wh(p_w)        = ceil(p_w * d / 60)
+supply_or_cap_wh(p_w) = floor(p_w * d / 60)
+ceil_div(a, b)        = (a + b - 1) / b        for a >= 0, b > 0
 ```
 
 Each inflexible demand component is rounded up separately. PV, device power
@@ -154,8 +164,9 @@ explicit UTC subslots; minimum power must not be silently prorated away.
 - `blocked`: valid input prohibited by grid, maintenance, identity, freshness
   or hold policy. No schedule and no objective.
 - `infeasible`: valid, unblocked input for which exhaustive enumeration finds
-  no schedule satisfying all hard constraints. Include exact unserved EV Wh
-  when that is the cause. No schedule and no objective.
+  no schedule satisfying all hard constraints. For an EV deadline failure,
+  include the maximum-reachable-delivery witness and exact unserved EV Wh from
+  section 5.5. No schedule and no objective.
 - `not_completed`: enumeration or tooling exceeded a declared resource limit.
   No optimality or infeasibility claim.
 - `feasible_optimal`: at least one complete schedule satisfies all hard
@@ -164,43 +175,106 @@ explicit UTC subslots; minimum power must not be silently prorated away.
 An empty or zero-cost schedule must never be substituted for any non-feasible
 outcome.
 
-## 5. Hard feasibility rules
+## 5. Frozen hard laws versus heuristic choices
 
-### 5.1 Per-slot energy and power
+### 5.1 Per-slot hard laws
 
 For every slot, with nonnegative integer quantities:
 
 ```text
 pv + import + discharge_ac
   = base + heat + vent + ev_ac + charge_ac + export + curtail
+
+gross_ac_load = base + heat + vent + ev_ac + charge_ac
+non_ev_deficit = max(0, base + heat + vent - pv)
+net_surplus = max(0, pv + discharge_ac - gross_ac_load)
 ```
 
-The following are hard constraints:
+The following are frozen `v04-conservative` hard laws, also inherited by the
+discrete-EV profile unless explicitly changed:
 
-- import/export and all charge/discharge/EV/device/site limits hold after the
-  section 4 conversion;
-- import and export cannot both be nonzero;
-- battery charge and discharge cannot both be nonzero;
-- under both v0.4-compatible profiles, discharge and EV charge cannot both be
-  nonzero;
-- export is at most available net surplus and export capacity; curtailment is
-  the unexported PV surplus, not a discretionary sink for grid import;
-- if dispatch is not allowed, EV, battery charge and battery discharge are
+- `gross_ac_load <= site_load_cap_wh`. **AC battery charge is included in the
+  gross site load; discharge does not reduce this limit.** Import capability
+  is a separate cap and never replaces the gross site constraint.
+- Import/export and all charge/discharge/EV/device limits hold after section
+  4 conversion. Import and export cannot both be nonzero.
+- Battery charge and discharge cannot both be nonzero. Discharge and EV charge
+  cannot both be nonzero.
+- `0 <= discharge_ac <= non_ev_deficit`: battery discharge may serve only the
+  existing non-EV net load deficit. It may not create or increase export or
+  curtailment. EV is excluded entirely from this discharge calculation.
+- If grid charging is disabled,
+  `0 <= charge_ac <= max(0, pv - base - heat - vent - ev_ac)`: charge comes
+  only from the current slot's actual fixed synthetic PV surplus after other
+  AC demands. Grid import cannot supply any part of battery charge. "Actual"
+  here means the declared slot value, not a live measurement or later actual.
+- Export and curtailment follow section 5.2. Curtailment is never a
+  discretionary sink for grid import or battery discharge.
+- If dispatch is not allowed, EV, battery charge and battery discharge are
   zero; a requested comfort boost during such a hold follows the v0.4
-  `COMFORT_REQUEST_DURING_HOLD` rule;
-- mandatory-profile over-budget input follows v0.4
+  `COMFORT_REQUEST_DURING_HOLD` rule.
+- Mandatory-profile over-budget input follows v0.4
   `BASE_PROFILE_EXCEEDS_BUDGET`; the oracle must not silently assume a battery
-  rescue that the reference profile excludes; and
-- cumulative EV delivery equals, never exceeds, `ev_required_ac_wh` by the
+  rescue that the reference profile excludes.
+- Cumulative EV delivery equals, never exceeds, `ev_required_ac_wh` by the
   exclusive deadline. EV delivery at or after the deadline is zero.
 
-### 5.2 Battery reserve and terminal rule
+These laws constrain every feasible oracle and reference schedule. They are
+not optional economic preferences.
+
+### 5.2 Mandatory export and separately profiled optional curtailment
+
+Under frozen `v04-conservative` and `ev-discrete-v1`, export is **mandatory**
+up to capacity, exactly as in the reference's net-balance calculation:
+
+```text
+export  = min(net_surplus, export_cap_wh)
+curtail = net_surplus - export
+```
+
+This rule holds for positive, zero and negative sell prices. In particular, a
+negative sell price does not permit replacing mandatory export with free
+curtailment. The signed objective in section 6 therefore charges
+`-export * sell` correctly even when that term is positive.
+
+Only `v04-optional-curtailment` and
+`ev-discrete-optional-curtailment-v1` use:
+
+```text
+0 <= export <= min(net_surplus, export_cap_wh)
+curtail = net_surplus - export
+```
+
+Optional curtailment is a separate modeling profile, not an oracle freedom
+within the frozen reference. Every result and comparison must identify which
+rule is active.
+
+### 5.3 v0.4 heuristic choices are not hard laws
+
+The exhaustive oracle must not turn the following reference choices into
+feasibility constraints:
+
+- the immediate, tariff-EV and tariff-EV-plus-storage candidate set, or the
+  final minimum among only those candidates;
+- immediate versus price-ordered EV allocation and earliest-slot tie-breaks;
+- discharging only when buy price is positive;
+- the future-price profitability comparison using charge/discharge efficiency;
+- estimating profitable future charge from later household-only deficits;
+- preferring solar before grid charging or restricting discharge to selected
+  candidate strategies; and
+- any heuristic ordering used to construct a candidate schedule.
+
+These choices explain the reference result and its regret. They do not permit
+the oracle to discard an otherwise hard-law-feasible schedule. Conversely,
+invoking a heuristic choice cannot excuse violation of sections 5.1–5.2.
+
+### 5.4 Battery reserve and EV off/minimum rules
 
 Input requires `0 <= reserve_wh <= initial_wh <= capacity_wh`. An input with
 `initial_wh < reserve_wh` is invalid, not an optimization outcome.
 
-Under `v04-conservative` and `ev-discrete-v1`, the operational floor is
-**initial_wh**, not the lower reserve value:
+Under every profile in this document, the operational floor is **initial_wh**,
+not the lower reserve value:
 
 ```text
 initial_wh <= soc_after_every_slot_wh <= capacity_wh
@@ -213,11 +287,10 @@ future profile with a different operational floor or terminal target must use
 a new explicit profile/field and must not be cost-compared with v0.4 as if the
 semantics were unchanged.
 
-### 5.3 EV off-or-minimum power
-
 For each slot, EV AC energy may always be exactly zero. Availability never
-forces charging. Any nonzero allocation must satisfy both the converted cap
-and the minimum:
+forces charging. Under `v04-conservative`, nonzero EV energy is continuous in
+integer Wh up to cap. Under `ev-discrete-v1`, any nonzero allocation must
+satisfy both the converted cap and the minimum:
 
 ```text
 ev_cap_wh = floor(ev_hard_headroom_w * d / 60)
@@ -247,6 +320,38 @@ converting to Wh. Phases are fixed for the benchmark; automatic phase
 switching, vehicle-specific limits and actual charger behavior are outside
 scope. Reference: <https://docs.evcc.io/en/reference/configuration/>.
 
+### 5.5 Exact unserved EV from maximum reachable delivery
+
+An EV infeasibility result must not infer unserved energy from the first
+failed allocation, a heuristic remainder or `required - cap` for one slot.
+For required energy `R`, construct a **delivery-relaxation** of the identical
+fixture and profile:
+
+- replace the terminal equality `delivered_ev = R` with
+  `0 <= delivered_ev <= R`;
+- retain every other hard law, including off/minimum, exclusive deadline,
+  exact per-slot caps, gross site limit, battery trajectory and no overshoot;
+- exhaustively enumerate the complete relaxed domain; and
+- compute `Dmax`, the maximum reachable cumulative EV AC Wh at the deadline.
+
+If the relaxed problem is feasible and `Dmax < R`, the original EV goal is
+infeasible and:
+
+```text
+unserved_ev_ac_wh = R - Dmax
+```
+
+The result must include one independently valid witness schedule attaining
+`Dmax`, plus enumeration evidence that no relaxed final state has delivery
+greater than `Dmax`. `Dmax = R` with a valid witness means the EV goal is
+reachable; it must not be reported as deadline-infeasible. If even the relaxed
+problem is infeasible for a non-EV reason, report that underlying reason
+instead of fabricating an EV shortfall.
+
+For example, F2b has `R = 350`, `Dmax = 0`, an all-off witness and unserved
+350 Wh. F2d has `R = 400`, `Dmax = 350`, witness `0 + 350 Wh` and unserved
+50 Wh. Both require exhaustive proof of the respective maximum.
+
 ## 6. Objective and canonical optimum
 
 For each slot:
@@ -257,8 +362,10 @@ slot_cost_nano_eur = import_wh * buy_micro_eur_per_kwh
 ```
 
 The primary objective is the exact signed sum over all slots. Negative buy or
-sell prices are supported. The objective includes no terminal-energy credit,
-battery-wear estimate, demand charge, tax or unmodeled comfort value.
+sell prices are supported. Curtailment has zero direct cost; its indirect
+effect comes only from the separately profiled export decision. The objective
+includes no terminal-energy credit, battery-wear estimate, demand charge, tax
+or unmodeled comfort value.
 
 To make ties deterministic without changing the economic primary objective,
 minimize this key lexicographically:
@@ -275,13 +382,15 @@ remain economically optimal; the validator must not require the reference to
 choose the oracle's schedule.
 
 For every feasible schedule, independently recompute and require exact
-equality of reported per-slot balances, SoC trajectory, EV total, terminal
-SoC, cost sum and objective key. For an infeasible result, independently rerun
-complete enumeration and require zero feasible final states.
+equality of reported per-slot balances, gross site load, export/curtailment,
+SoC trajectory, EV total, terminal SoC, cost sum and objective key. For an
+infeasible result, independently rerun complete enumeration and require zero
+feasible final states. For EV deadline infeasibility, additionally verify the
+relaxed-domain maximum and witness required by section 5.5.
 
 ## 7. Reference/oracle comparison contract
 
-For the same fixture and profile:
+For the same fixture and complete profile:
 
 - Reference feasible and oracle feasible: the oracle cost must be less than
   or equal to the reference selected cost **and every reported reference
@@ -295,8 +404,9 @@ For the same fixture and profile:
   the reference comparison after independently validating the oracle plan.
 - Reference schedule fails independent validation: `invalid_reference`; do
   not compute regret.
-- Different profiles: `model_mismatch`; report the independently validated
-  schedule and costs diagnostically, but no optimality/regret assertion.
+- Different EV or export/curtailment profiles: `model_mismatch`; report the
+  independently validated schedule and costs diagnostically, but no
+  optimality/regret assertion.
 
 A heuristic passing only safety invariants is not evidence of optimality. An
 oracle matching the heuristic on every fixture is also insufficient: fixture
@@ -308,7 +418,8 @@ All outcomes below are **hand/source-derived expected values for the later
 implementation**. They are not executed test results. Prices are
 micro-EUR/kWh and costs are nano-EUR unless a euro conversion is shown.
 Unmentioned flexible actions, PV, export and comfort loads are zero. Each
-fixture is padded with inert slots to a valid 24-hour container.
+reference-comparison fixture is padded with inert slots to a valid 24-hour
+container.
 
 ### F1 — ideal 1 kWh storage must preserve cheap energy for the dearer slot
 
@@ -327,15 +438,15 @@ import and site limits are at least 1,000 W. EV requirement is zero.
 Exact expected comparison:
 
 ```text
-reference baseline cost             = 650,000,000  (EUR 0.65)
-reference tariff_ev_only cost       = 650,000,000  (EUR 0.65)
-reference tariff_ev_and_storage cost= 550,000,000  (EUR 0.55)
-reference selected                  = tariff_ev_and_storage
-reference savings vs baseline       = 100,000,000  (EUR 0.10)
-oracle optimum cost                 = 200,000,000  (EUR 0.20)
-oracle regret of selected heuristic = 350,000,000  (EUR 0.35)
-oracle improvement vs baseline      = 450,000,000  (EUR 0.45)
-terminal SoC                        = 0 Wh
+reference baseline cost              = 650,000,000  (EUR 0.65)
+reference tariff_ev_only cost        = 650,000,000  (EUR 0.65)
+reference tariff_ev_and_storage cost = 550,000,000  (EUR 0.55)
+reference selected                   = tariff_ev_and_storage
+reference savings vs baseline        = 100,000,000  (EUR 0.10)
+oracle optimum cost                  = 200,000,000  (EUR 0.20)
+oracle regret of selected heuristic  = 350,000,000  (EUR 0.35)
+oracle improvement vs baseline       = 450,000,000  (EUR 0.45)
+terminal SoC                         = 0 Wh
 ```
 
 The optimum is charge at EUR 0.05, serve hour 1 from grid at EUR 0.15 and
@@ -367,13 +478,23 @@ oracle regret.
 schedule 0 + 0 Wh and cost zero; minimum power must not force charging.
 
 **F2b, first slot only:** make the second slot unavailable/zero headroom.
+Relaxed maximum reachable delivery `Dmax = 0 Wh`, witnessed by the all-off
+schedule; exhaustive enumeration contains no positive-delivery final state.
 Expected `infeasible`, reason `EV_DEADLINE_UNREACHABLE`, unserved EV exactly
-350 Wh, `plan = null`, no readiness claim. A continuous calculation reporting
-only 100 Wh unserved does not satisfy this discrete-profile expectation.
+`350 - 0 = 350 Wh`, `plan = null`, no readiness claim. A continuous
+calculation reporting only 100 Wh unserved does not satisfy this
+ discrete-profile expectation.
 
 **F2c, deadline boundary:** moving the deadline to `00:15Z` makes the second
-slot ineligible and has the same infeasible/350 Wh unserved expectation. A
-slot beginning exactly at the deadline is never usable.
+slot ineligible. `Dmax = 0 Wh`, the all-off witness attains it, and the same
+infeasible/350 Wh unserved expectation applies. A slot beginning exactly at
+the deadline is never usable.
+
+**F2d, nonzero reachable shortfall:** keep both original slots but change the
+requirement to 400 Wh. The only positive reachable delivery is 350 Wh in the
+second slot; the first remains off and overshoot is forbidden. Thus
+`Dmax = 350 Wh`, the witness is `0 + 350 Wh`, and expected unserved energy is
+exactly `400 - 350 = 50 Wh`, with `infeasible` and `plan = null`.
 
 ### F3 — terminal/operational floor is initial energy, not lower reserve
 
@@ -394,16 +515,17 @@ import capability. `demand_wh = ceil(2 * 15 / 60) = 1 Wh`. Expected
 `infeasible`, `BASE_PROFILE_EXCEEDS_BUDGET`, not a zero-Wh feasible slot.
 
 **F4b, EV cap rounds down:** first 15-minute slot has EV limit 2 W, minimum
-0 W, required EV 1 Wh and deadline at the slot end. `ev_cap_wh = 0`; expected
-`infeasible`, `EV_DEADLINE_UNREACHABLE`, unserved 1 Wh. Other slots are at or
-after the deadline and cannot repair the shortfall.
+0 W, required EV 1 Wh and deadline at the slot end. `ev_cap_wh = 0`. The
+relaxed all-off witness proves `Dmax = 0`; no later slot is before the
+deadline. Expected `infeasible`, `EV_DEADLINE_UNREACHABLE`, unserved
+`1 - 0 = 1 Wh`.
 
 **F4c, no efficiency-created energy:** with 5,000 bp efficiency, charging
 1 Wh stores zero Wh and discharging 1 Wh consumes 2 Wh. Any transition that
 increases SoC from the first charge or consumes only 1 Wh for the discharge
 must fail independent validation.
 
-### F5 — negative tariff cannot create simultaneous-flow arbitrage
+### F5 — negative buy tariff cannot create simultaneous-flow arbitrage
 
 **F5a, no flexible sink:** one active one-hour slot, buy price -100,000, no
 load/PV/EV/storage action, import capability 1,000 Wh. Expected optimum:
@@ -432,6 +554,90 @@ For each, expect exactly 24 unique UTC starts, total base/import 1,440 Wh,
 cost 144,000,000 nano-EUR (EUR 0.144), and no duplicate or missing UTC slot.
 Local-day length must not change the result to 23 or 25 slots.
 
+### F7 — exact export, curtailment and negative-sell nano-EUR outcomes
+
+Each subfixture has one active one-hour slot, 1 Wh PV, no load/EV/battery
+action and zero buy price. All are padded with inert slots. These are exact
+integer accounting checks, not monetary forecasts.
+
+**F7a, positive sell and export capacity:** profile `v04-conservative`,
+`export_cap = 1 Wh`, `sell = +1`. Mandatory export is 1 Wh, curtailment 0 Wh,
+and cost is `0 - 1 * (+1) = -1 nano-EUR`. Ignoring export credit would
+incorrectly return zero.
+
+**F7b, zero export capacity:** the same input except `export_cap = 0 Wh`.
+Expected export 0 Wh, curtailment 1 Wh and cost 0 nano-EUR. This is capacity-
+driven curtailment, not an optional economic choice.
+
+**F7c, negative sell under frozen mandatory export:** profile
+`v04-conservative`, `export_cap = 1 Wh`, `sell = -1`. Expected export 1 Wh,
+curtailment 0 Wh and cost `0 - 1 * (-1) = +1 nano-EUR`. Curtailing instead to
+obtain zero cost violates the frozen profile.
+
+**F7d, negative sell under the separate optional-curtailment profile:** same
+physical input under `v04-optional-curtailment`. The optimum is export 0 Wh,
+curtailment 1 Wh and cost 0 nano-EUR. Export 1 Wh/curtail 0 Wh/cost +1 remains
+feasible but is not optimal. Comparing this zero with F7c as same-profile
+regret is invalid.
+
+### F8 — PV-only charging, no battery-to-export and gross site-limit negatives
+
+**F8a, grid charging disabled with no PV:** profile `v04-conservative`; one
+active one-hour slot, empty ideal 1 kWh battery, charge/discharge capability
+1,000 Wh, zero PV/load/EV, buy -100,000 and grid charging disabled. Expected
+charge/import 0 Wh, terminal SoC 0 Wh and cost 0. A mutant charging 1,000 Wh
+from grid would report cost -100,000,000 nano-EUR and is invalid regardless
+of the negative price.
+
+**F8b, grid charging disabled with 3 Wh actual PV surplus:** one active slot,
+PV 4 Wh, base 1 Wh, EV 0 Wh, empty ideal battery with at least 4 Wh capacity
+and charge capability, zero export/sell and grid charging disabled. Maximum
+and optimal charge is `max(0, 4 - 1) = 3 Wh`, import/export/curtailment 0 Wh,
+terminal SoC 3 Wh and cost 0. Charging 4 Wh would require 1 Wh grid import
+and must fail validation.
+
+**F8c, stored energy may not become export:** two active one-hour slots under
+`v04-conservative`, ideal 1 Wh battery initially empty and grid charging
+disabled. Slot 0 has PV 1 Wh, no load, and charges 1 Wh from PV. Slot 1 has no
+PV/load/EV, export capacity 1 Wh and sell +1. Expected slot-1 discharge,
+export and curtailment all 0 Wh, terminal SoC 1 Wh and total cost 0. A mutant
+that discharges 1 Wh to export and reports -1 nano-EUR violates
+`discharge_ac <= non_ev_deficit = 0`, even though the energy balance can be
+made to add up.
+
+**F8d, gross site limit includes AC charge:** one active one-hour slot, base
+1 Wh, PV/EV 0 Wh, site cap 1 Wh, grid import cap 2 Wh, empty ideal 1 Wh
+battery, charge capability 1 Wh, buy -1 and grid charging allowed. Expected
+charge 0 Wh, import 1 Wh, gross site load 1 Wh, terminal SoC 0 Wh and cost
+-1 nano-EUR. A mutant charging 1 Wh has gross load 2 Wh and cost -2 nano-EUR;
+its separate import cap compliance does not make it site-feasible.
+
+### F9 — four-path brute-force/DP exact-state merge witness
+
+This standalone two-slot witness uses `v04-conservative`, one-hour slots,
+ideal 1 Wh battery initially empty, no EV/PV/export, unity efficiency, and
+site/import caps of 1 Wh. Slot 0 has base 0 Wh and buy 1; slot 1 has base 1 Wh
+and buy 2. Its deliberately declared finite action domain is:
+
+- slot 0: `charge_ac ∈ {0,1}`, `discharge_ac = 0`;
+- slot 1: `charge_ac = 0`, `discharge_ac ∈ {0,1}`.
+
+The complete cross-product has exactly four candidate paths:
+
+| Path | Slot 0 charge | Slot 1 discharge | Feasible? | Terminal SoC | Total cost |
+|---|---:|---:|---|---:|---:|
+| A | 0 | 0 | yes; slot-1 import 1 | 0 Wh | 2 nano-EUR |
+| B | 0 | 1 | no; stored energy insufficient | invalid | invalid |
+| C | 1 | 0 | yes; slot-0/1 import 1 each | 1 Wh | 1 + 2 = 3 nano-EUR |
+| D | 1 | 1 | yes; discharge serves the 1 Wh deficit | 0 Wh | 1 nano-EUR |
+
+Brute force must report three feasible paths and optimum D at cost 1. Exact DP
+must report two final states: SoC 0 Wh merges A(cost 2) with D(cost 1) and
+retains D; SoC 1 Wh contains C(cost 3) and must not be merged with SoC 0.
+Thus there is exactly one exact final-state merge and two final DP states.
+The brute-force and DP optimum, path and cost must agree. Padding with inert
+slots does not change these active-window expectations.
+
 ## 9. Non-vacuous mutation gate
 
 The later test suite must introduce each mutation independently into a copy
@@ -450,10 +656,13 @@ running more fixtures or checking only invariants is insufficient.
 | M7: round charge stored up or discharge consumed down | F4c creates or loses energy |
 | M8: allow simultaneous import/export | F5a produces negative cost |
 | M9: use local calendar hours | F6 returns 23/25 slots, duplicate UTC starts or wrong Wh/cost |
-| M10: convert infeasible to zero-cost/empty feasible plan | F2b, F2c or F4a/b loses its null plan and exact infeasible status |
-| M11: ignore objective export credit or use floating equality | exact per-slot/total cost checks fail on F1/F5; add a one-nano-EUR boundary vector |
-| M12: merge unequal DP states or prune by price/heuristic bound | enumeration accounting plus F1/F2 detects a missing optimum; a second brute-force cross-check is required |
-| M13: compare different rule profiles as if identical | F2 must be reported as model mismatch/invalid reference, never as a valid negative-regret comparison |
+| M10: convert infeasible to zero-cost/empty feasible plan, or infer shortfall without relaxed maximization | F2b/c/d or F4b loses its null plan, exact `Dmax` witness or `R - Dmax` unserved Wh |
+| M11: ignore export credit, mishandle negative sell, or silently make export optional | F7a returns 0 instead of -1; F7b loses 1 Wh curtailment; F7c returns 0 instead of +1; F7d profile separation fails. A separate one-nano-EUR float-boundary vector is also required |
+| M12: merge unequal DP states or prune by price/heuristic bound | F9 fails the four-candidate/three-feasible/two-final-state/one-merge witness or D cost 1; F1/F2 provides the larger optimum cross-check |
+| M13: compare different rule profiles as if identical | F2 or F7c/F7d is reported as valid same-profile regret rather than model mismatch/invalid comparison |
+| M14: allow grid charging when disabled | F8a produces grid charge/negative cost or F8b charges 4 Wh instead of 3 Wh |
+| M15: permit battery discharge to export or curtailment | F8c discharges 1 Wh and reports -1 nano-EUR instead of remaining stored at zero cost |
+| M16: omit AC charge from gross site load or credit discharge against it | F8d charges 1 Wh, exceeds gross load 1 Wh and reports -2 instead of -1 nano-EUR |
 
 The implementation should retain the mutant identifiers and failure evidence
 in its future test report. No mutation result is claimed by this document.
@@ -531,22 +740,23 @@ axiom and open goal. Because the current target is a library, label a pass
 minimal proof-enabled `rattle_binary` or official proof-enabled test runner
 covering every candidate module used by the differential adapter. Run a clean,
 full normal build/test with proofs enabled. Do not infer whole-program
-correctness from R2. The proof target should state conservation, bounds,
-off/minimum EV behavior, exclusive deadline, SoC/terminal reserve, no
-simultaneous prohibited flows and exact integer cost. Exhaustive optimality is
-still only a bounded-fixture claim unless a separate optimality theorem is
-proved.
+correctness from R2. The proof target should state conservation, gross site
+bounds, mandatory/optional export rules for the active profile, PV-only charge
+when grid charging is disabled, no discharge to export, off/minimum EV
+behavior, exclusive deadline, SoC/terminal reserve and exact integer cost.
+Exhaustive optimality is still only a bounded-fixture claim unless a separate
+optimality theorem is proved.
 
 **R4 — compiled differential gate.** Feed identical versioned scalar fixture
 vectors to (a) the independent Python exhaustive oracle, (b) the v0.4
 reference where profiles match, and (c) the compiled Rattle candidate. The
 fixture-to-scalar adapter is outside the proof boundary and must be hash- and
 version-recorded; do not add an unverified JSON parser and call it equivalent.
-Compare canonical output records: status/reason class, exact unserved Wh,
-every schedule quantity, SoC, cost and tie-break key. R4 passes only when R3
-passes and every expected fixture plus mutation-control vector matches. A
-Python-only pass, source-body translation, unproved binary or matching only
-costs is not R4 evidence.
+Compare canonical output records: status/reason class, exact unserved Wh and
+its maximum-delivery witness, every schedule quantity, SoC, cost and tie-break
+key. R4 passes only when R3 passes and every expected fixture plus
+mutation-control vector matches. A Python-only pass, source-body translation,
+unproved binary or matching only costs is not R4 evidence.
 
 Any unavailable toolchain, insufficient resource, network/bootstrap problem,
 compile error, open proof goal, unexpected axiom, execution abort or mismatch
@@ -558,13 +768,17 @@ remain outside the gate even after all stages pass.
 
 - [ ] Oracle and validator are independent of heuristic allocation and Rattle
       source translation.
-- [ ] Rule profile is explicit and cross-profile regret is rejected.
+- [ ] Complete rule profile, including export behavior, is explicit and
+      cross-profile regret is rejected.
 - [ ] Complete finite-domain accounting is emitted; resource exhaustion is
       `not_completed`.
+- [ ] Frozen hard laws are distinguished from heuristic choices; PV-only
+      charge, no discharge to export and gross AC site limits are validated.
 - [ ] UTC, rounding, reserve, off/minimum and exclusive-deadline rules match
       sections 4–5 exactly.
-- [ ] F1–F6 exact values are checked, including null plans and unserved Wh.
-- [ ] Every M1–M13 mutant is detected by a named non-vacuous expectation.
+- [ ] F1–F9 exact values are checked, including null plans, `Dmax` witnesses,
+      `R - Dmax` unserved Wh and nonzero export/curtailment nano-EUR outcomes.
+- [ ] Every M1–M16 mutant is detected by a named non-vacuous expectation.
 - [ ] Reference comparison checks all candidate costs and independently
       validates schedules before computing regret.
 - [ ] Rattle uses official commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`,
