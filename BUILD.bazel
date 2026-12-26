@@ -133,3 +133,16 @@ rattle_binary(
     srcs = ["src/battery_main.rt"],
     deps = [":battery_target", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "joint_feasibility",
+    root = "src/joint_feasibility.rt",
+    srcs = ["src/joint_feasibility.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "joint_feasibility_test",
+    size = "small",
+    crate = ":joint_feasibility",
+)
