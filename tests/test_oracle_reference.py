@@ -3,6 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "simulator"))
@@ -164,6 +165,92 @@ class OracleReferenceTests(unittest.TestCase):
         errors = validation_errors(scenario, forged)
         self.assertIn("reported total cost", errors)
         self.assertIn("reported canonical key", errors)
+
+
+    def test_zero_budget_skips_action_pre_enumeration(self):
+        for solver in (solve_brute_force, solve_dp):
+            with self.subTest(solver=solver.__name__):
+                with patch("oracle_reference.slot_actions",
+                           side_effect=AssertionError("setup used zero budget")):
+                    result = solver(f9_scenario(), budget=0)
+                self.assertEqual((result.status, result.schedule),
+                                 ("not_completed", None))
+                self.assertEqual(result.stats, Stats())
+
+    def test_large_brute_cross_product_stops_before_paths(self):
+        result = solve_brute_force(f1_scenario(), budget=1)
+        self.assertEqual((result.status, result.schedule), ("not_completed", None))
+        self.assertEqual(result.stats, Stats())
+
+    def test_finite_domain_admission(self):
+        full = tuple(range(1001))
+        cases = {
+            "duplicate": lambda: Slot(0, 0, (0, 0), (0,)),
+            "mutable": lambda: Slot(0, 0, [0, 1], (0,)),
+            "large domain": lambda: Slot(0, 0, tuple(range(1002)), (0,)),
+            "large pair product": lambda: Slot(0, 0, full, (0, 1)),
+        }
+        for name, construct in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    construct()
+
+    def test_immutable_scenario_and_horizon_admission(self):
+        base = f9_scenario()
+        cases = {
+            "mutable slots": list(base.slots),
+            "excessive horizon": base.slots * 3,
+            "wrong slot type": (base.slots[0], object()),
+        }
+        for name, slots in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    replace(base, slots=slots)
+        with self.assertRaises(ValueError):
+            replace(base, slots=())
+
+    def test_empty_and_infeasible_results(self):
+        scenario = Scenario(0, 0, 0, 1, (Slot(1, 0, (0,), (0,)),))
+        for solver in (solve_brute_force, solve_dp):
+            with self.subTest(solver=solver.__name__):
+                result = solver(scenario, budget=4)
+                self.assertEqual((result.status, result.schedule),
+                                 ("infeasible", None))
+                self.assertEqual(result.stats.terminal_states, 0)
+
+    def test_adversarial_step_values_and_exact_types(self):
+        scenario = f9_scenario()
+        schedule = solve_dp(scenario, 6).schedule
+        first = schedule.steps[0]
+        cases = {
+            "bool charge": ("charge_wh", True),
+            "bool import": ("import_wh", True),
+            "bool SoC": ("battery_end_wh", True),
+            "bool cost": ("cost_nano_eur", True),
+            "wrong import": ("import_wh", 0),
+            "wrong SoC": ("battery_end_wh", 0),
+            "wrong cost": ("cost_nano_eur", 0),
+        }
+        for name, (field, value) in cases.items():
+            with self.subTest(name=name):
+                forged = replace(schedule, steps=(replace(first, **{field: value}),
+                                                  schedule.steps[1]))
+                self.assertNotEqual(validation_errors(scenario, forged), ())
+
+    def test_adversarial_key_shape_and_exact_types(self):
+        scenario = f9_scenario()
+        schedule = solve_dp(scenario, 6).schedule
+        rows = schedule.key[3]
+        bool_row = (rows[0][0], True, *rows[0][2:])
+        cases = {
+            "empty key": (),
+            "bool total": (True, *schedule.key[1:]),
+            "bool row": (*schedule.key[:3], (bool_row, rows[1])),
+        }
+        for name, key in cases.items():
+            with self.subTest(name=name):
+                forged = replace(schedule, key=key)
+                self.assertNotEqual(validation_errors(scenario, forged), ())
 
 
 if __name__ == "__main__":
