@@ -46,3 +46,16 @@ rattle_binary(
     srcs = ["src/shadow_main.rt"],
     deps = [":next_slot", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "tariff_horizon",
+    root = "src/tariff_horizon.rt",
+    srcs = ["src/tariff_horizon.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "tariff_horizon_test",
+    size = "small",
+    crate = ":tariff_horizon",
+)

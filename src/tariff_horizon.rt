@@ -1,0 +1,322 @@
+#![targets("x86_64-linux")]
+
+/// Experimental tariff-only selector. No production transport, fresh real data,
+/// battery reserve strategy or phase-limit proof. Loop totality is not claimed.
+#[derive(Copy, Clone)]
+pub struct TariffPlan {
+    pub status: u8,
+    pub allocation: [u32; 192],
+    pub shortfall_wh: u32,
+    pub cost_nano_eur: i64,
+}
+
+fn empty_plan(status: u8, shortfall_wh: u32) -> TariffPlan {
+    return TariffPlan { status, allocation: [0; 192], shortfall_wh, cost_nano_eur: 0 };
+}
+
+pub fn tariff_plan(n: u32, interval_min: u32, deadline: u32, goal: u32, fresh: bool, grid: bool, hold: bool, caps: [u32; 192], prices: [i64; 192]) -> TariffPlan {
+    if n == 0 || n > 192 || deadline > n || (interval_min != 15 && interval_min != 30 && interval_min != 60) { return empty_plan(3, 0); }
+    let minutes = n * interval_min;
+    if minutes < 1440 || minutes > 2880 { return empty_plan(3, 0); }
+    let mut i: usize = 0;
+    while i < 192 {
+        if caps[i] > 100000 || prices[i] < -10000000 || prices[i] > 10000000 { return empty_plan(3, 0); }
+        if i >= n as usize && (caps[i] != 0 || prices[i] != 0) { return empty_plan(3, 0); }
+        i = i + 1;
+    }
+    if !fresh || !grid || hold { return empty_plan(2, 0); }
+    let limit = deadline as usize;
+    let mut available: u32 = 0;
+    i = 0;
+    while i < limit {
+        available = available + caps[i];
+        i = i + 1;
+    }
+    if available < goal { return empty_plan(1, goal - available); }
+    let mut output = empty_plan(0, 0);
+    let mut remaining = goal;
+    let mut step: usize = 0;
+    while step < limit && remaining > 0 {
+        let mut best: usize = 192;
+        let mut j: usize = 0;
+        while j < limit {
+            if caps[j] > 0 && output.allocation[j] == 0 {
+                if best == 192 || prices[j] < prices[best] { best = j; }
+            }
+            j = j + 1;
+        }
+        if best == 192 { return empty_plan(3, 0); }
+        let mut take = caps[best];
+        if take > remaining { take = remaining; }
+        output.allocation[best] = take;
+        remaining = remaining - take;
+        output.cost_nano_eur = output.cost_nano_eur + prices[best] * (take as i64);
+        step = step + 1;
+    }
+    if remaining != 0 { return empty_plan(3, 0); }
+    return output;
+}
+
+#[test]
+fn horizon_signed_price_order() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 60;
+    caps[1] = 70;
+    prices[0] = -5;
+    prices[1] = 3;
+    expected[0] = 60;
+    expected[1] = 40;
+    let p = tariff_plan(24, 60, 24, 100, true, true, false, caps, prices);
+    assert!(p.status == 0);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == -180);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_earliest_tie() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 40;
+    caps[1] = 40;
+    prices[0] = 7;
+    prices[1] = 7;
+    expected[0] = 40;
+    expected[1] = 15;
+    let p = tariff_plan(48, 30, 48, 55, true, true, false, caps, prices);
+    assert!(p.status == 0);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 385);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_deadline_shortfall() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 40;
+    caps[1] = 30;
+    caps[2] = 100;
+    prices[2] = -99;
+    let p = tariff_plan(24, 60, 2, 80, true, true, false, caps, prices);
+    assert!(p.status == 1);
+    assert!(p.shortfall_wh == 10);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_deadline_earliest_feasible() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 40;
+    caps[1] = 30;
+    caps[2] = 100;
+    prices[0] = 6;
+    prices[1] = 2;
+    prices[2] = -99;
+    expected[0] = 20;
+    expected[1] = 30;
+    let p = tariff_plan(24, 60, 2, 50, true, true, false, caps, prices);
+    assert!(p.status == 0);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 180);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_late_horizon_boundary() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[191] = 12;
+    prices[191] = -7;
+    expected[191] = 12;
+    let p = tariff_plan(192, 15, 192, 12, true, true, false, caps, prices);
+    assert!(p.status == 0);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == -84);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_zero_goal() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 100;
+    prices[0] = -10000000;
+    let p = tariff_plan(24, 60, 24, 0, true, true, false, caps, prices);
+    assert!(p.status == 0);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_zero_deadline() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 100;
+    let p = tariff_plan(24, 60, 0, 100, true, true, false, caps, prices);
+    assert!(p.status == 1);
+    assert!(p.shortfall_wh == 100);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_invalid_duration() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    let p = tariff_plan(24, 15, 24, 0, true, true, false, caps, prices);
+    assert!(p.status == 3);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_invalid_interval() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    let p = tariff_plan(24, 20, 24, 0, true, true, false, caps, prices);
+    assert!(p.status == 3);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_invalid_n() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    let p = tariff_plan(193, 15, 24, 0, true, true, false, caps, prices);
+    assert!(p.status == 3);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_invalid_deadline() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    let p = tariff_plan(24, 60, 25, 0, true, true, false, caps, prices);
+    assert!(p.status == 3);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_invalid_cap() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[20] = 100001;
+    let p = tariff_plan(24, 60, 1, 0, true, true, false, caps, prices);
+    assert!(p.status == 3);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_invalid_price() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    prices[20] = 10000001;
+    let p = tariff_plan(24, 60, 1, 0, true, true, false, caps, prices);
+    assert!(p.status == 3);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_inactive_tail() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[24] = 1;
+    let p = tariff_plan(24, 60, 24, 0, true, true, false, caps, prices);
+    assert!(p.status == 3);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_stale_gate() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 1;
+    let p = tariff_plan(24, 60, 24, 1, false, true, false, caps, prices);
+    assert!(p.status == 2);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_hold_gate() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 1;
+    let p = tariff_plan(24, 60, 24, 1, true, true, true, caps, prices);
+    assert!(p.status == 2);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_island_gate() {
+    let mut caps = [0u32; 192];
+    let mut prices = [0i64; 192];
+    let mut expected = [0u32; 192];
+    caps[0] = 1;
+    let p = tariff_plan(24, 60, 24, 1, true, false, false, caps, prices);
+    assert!(p.status == 2);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 0);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_max_cost() {
+    let mut caps = [100000u32; 192];
+    let mut prices = [10000000i64; 192];
+    let mut expected = [100000u32; 192];
+    let p = tariff_plan(192, 15, 192, 19200000, true, true, false, caps, prices);
+    assert!(p.status == 0);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == 192000000000000);
+    assert!(p.allocation == expected);
+}
+
+#[test]
+fn horizon_max_negative_cost() {
+    let mut caps = [100000u32; 192];
+    let mut prices = [-10000000i64; 192];
+    let mut expected = [100000u32; 192];
+    let p = tariff_plan(192, 15, 192, 19200000, true, true, false, caps, prices);
+    assert!(p.status == 0);
+    assert!(p.shortfall_wh == 0);
+    assert!(p.cost_nano_eur == -192000000000000);
+    assert!(p.allocation == expected);
+}
