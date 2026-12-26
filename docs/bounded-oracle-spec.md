@@ -5,7 +5,7 @@ Status: **source-only proposed specification; not implemented or executed**.
 Base for this specification: draft PR #1 at commit
 `7273ee29a8e51f0ae8dede087ace5966948e51e9`.
 Traceability: PR #1 comments 8070498180, 8074928238 and assignment
-8080161727; PR #2 review comment 8080489084. Mistral retains
+8080161727; PR #2 review comments 8080489084 and 8080771741. Mistral retains
 R15/I9/refactoring and the later runnable oracle implementation. This document
 does not modify or supersede PR #1.
 
@@ -483,7 +483,7 @@ schedule; exhaustive enumeration contains no positive-delivery final state.
 Expected `infeasible`, reason `EV_DEADLINE_UNREACHABLE`, unserved EV exactly
 `350 - 0 = 350 Wh`, `plan = null`, no readiness claim. A continuous
 calculation reporting only 100 Wh unserved does not satisfy this
- discrete-profile expectation.
+discrete-profile expectation.
 
 **F2c, deadline boundary:** moving the deadline to `00:15Z` makes the second
 slot ineligible. `Dmax = 0 Wh`, the all-off witness attains it, and the same
@@ -591,19 +591,36 @@ of the negative price.
 
 **F8b, grid charging disabled with 3 Wh actual PV surplus:** one active slot,
 PV 4 Wh, base 1 Wh, EV 0 Wh, empty ideal battery with at least 4 Wh capacity
-and charge capability, zero export/sell and grid charging disabled. Maximum
-and optimal charge is `max(0, 4 - 1) = 3 Wh`, import/export/curtailment 0 Wh,
-terminal SoC 3 Wh and cost 0. Charging 4 Wh would require 1 Wh grid import
-and must fail validation.
+and charge capability, zero buy/sell prices, **export capacity 0 Wh**, and
+grid charging disabled. For each `c ∈ {0,1,2,3}`, charging `c` Wh is feasible
+with import/export 0 Wh, curtailment `3-c` Wh, terminal SoC `c` Wh and cost
+0 nano-EUR. The 3 Wh charge is the **maximum-feasible PV-only charge witness**,
+with curtailment 0 Wh and terminal SoC 3 Wh; it is not the canonical optimum.
+All four candidates tie on primary cost 0, total import 0 and total export 0,
+so section 6's flattened charge field selects `c = 0` as canonical, with
+curtailment 3 Wh and terminal SoC 0 Wh. Charging 4 Wh would require 1 Wh grid
+import and must fail validation.
 
 **F8c, stored energy may not become export:** two active one-hour slots under
 `v04-conservative`, ideal 1 Wh battery initially empty and grid charging
-disabled. Slot 0 has PV 1 Wh, no load, and charges 1 Wh from PV. Slot 1 has no
-PV/load/EV, export capacity 1 Wh and sell +1. Expected slot-1 discharge,
-export and curtailment all 0 Wh, terminal SoC 1 Wh and total cost 0. A mutant
-that discharges 1 Wh to export and reports -1 nano-EUR violates
-`discharge_ac <= non_ev_deficit = 0`, even though the energy balance can be
-made to add up.
+disabled. Slot 0 has PV 1 Wh, no load and sell +1; slot 1 has no PV/load/EV,
+export capacity 1 Wh and sell +1. Buy prices are zero. This is an **injected
+schedule-validation witness**, not a claimed optimal-schedule fixture:
+
+- Charged witness W: slot 0 charges 1 Wh from PV, exports 0 Wh and ends with
+  SoC 1 Wh; slot 1 has discharge/export/curtailment 0 Wh. W is feasible,
+  terminal SoC is 1 Wh, and total cost is 0 nano-EUR.
+- Idle candidate I: slot 0 charges 0 Wh, mandatorily exports 1 Wh at sell +1
+  and ends with SoC 0 Wh; slot 1 is idle. I has total cost -1 nano-EUR and
+  therefore precedes W on primary cost, before any import/export/flattened
+  tie-break is considered. W is not asserted to be canonical or optimal.
+
+The validator must accept W independently. Mutant W′ starts from W but
+discharges 1 Wh to export in slot 1, ends with SoC 0 Wh and reports total cost
+-1 nano-EUR. W′ is invalid because `discharge_ac <= non_ev_deficit = 0`, even
+though its energy balance adds up and its cost equals I's cost. The existence
+of cheaper valid candidate I does not make W′ valid or weaken this negative
+witness.
 
 **F8d, gross site limit includes AC charge:** one active one-hour slot, base
 1 Wh, PV/EV 0 Wh, site cap 1 Wh, grid import cap 2 Wh, empty ideal 1 Wh
@@ -660,8 +677,8 @@ running more fixtures or checking only invariants is insufficient.
 | M11: ignore export credit, mishandle negative sell, or silently make export optional | F7a returns 0 instead of -1; F7b loses 1 Wh curtailment; F7c returns 0 instead of +1; F7d profile separation fails. A separate one-nano-EUR float-boundary vector is also required |
 | M12: merge unequal DP states or prune by price/heuristic bound | F9 fails the four-candidate/three-feasible/two-final-state/one-merge witness or D cost 1; F1/F2 provides the larger optimum cross-check |
 | M13: compare different rule profiles as if identical | F2 or F7c/F7d is reported as valid same-profile regret rather than model mismatch/invalid comparison |
-| M14: allow grid charging when disabled | F8a produces grid charge/negative cost or F8b charges 4 Wh instead of 3 Wh |
-| M15: permit battery discharge to export or curtailment | F8c discharges 1 Wh and reports -1 nano-EUR instead of remaining stored at zero cost |
+| M14: allow grid charging when disabled | F8a produces grid charge/negative cost or F8b accepts 4 Wh instead of respecting the 3 Wh maximum witness; the canonical F8b optimum remains 0 Wh charge |
+| M15: permit battery discharge to export or curtailment | F8c accepts injected W at cost 0 but rejects mutated W′ at cost -1; the separate valid idle candidate I at cost -1 does not excuse W′ |
 | M16: omit AC charge from gross site load or credit discharge against it | F8d charges 1 Wh, exceeds gross load 1 Wh and reports -2 instead of -1 nano-EUR |
 
 The implementation should retain the mutant identifiers and failure evidence
