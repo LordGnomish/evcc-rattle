@@ -1,0 +1,56 @@
+#![targets("x86_64-linux")]
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
+use sma_read_gate::sma_read_gate;
+use sma_word::sma_word;
+use modbus_read_frame::parse_read_frame;
+
+/// Laboratory-only fixed invented profile and register, IPv4 loopback only.
+/// No real device address, register mapping, credentials, or write function.
+#[unconfined]
+fn main() -> u8 {
+    let mut args=std::env::args();
+    let _=args.next();
+    let Some(a0)=args.next() else { return 2; };
+    let Ok(port)=a0.parse::<u32>() else { return 2; };
+    if format!("{port}").as_str()!=a0.as_str() { return 2; }
+    let Some(a1)=args.next() else { return 2; };
+    let Ok(kind)=a1.parse::<u32>() else { return 2; };
+    if format!("{kind}").as_str()!=a1.as_str() { return 2; }
+    let Some(a2)=args.next() else { return 2; };
+    let Ok(scale)=a2.parse::<u32>() else { return 2; };
+    if format!("{scale}").as_str()!=a2.as_str() { return 2; }
+    let Some(a3)=args.next() else { return 2; };
+    let Ok(fc)=a3.parse::<u32>() else { return 2; };
+    if format!("{fc}").as_str()!=a3.as_str() { return 2; }
+    if args.next().is_some() || port==0 || port>65535 || scale>4 || (kind==5 && scale!=0) { return 2; }
+    let count=if kind==1 || kind==3 {1} else if kind==2 || kind==4 || kind==5 {2} else if kind==6 {4} else {0};
+    if count==0 || (fc!=3 && fc!=4) {return 2;}
+    let gate=sma_read_gate(101,101,202,202,0x01050a04,0x01050a04,true,true,false,[1,fc,0x7f01,count,kind],[1,fc,0x7f01,count],false,0x1234);
+    if gate.status!=2 {return 2;}
+    let expected=9+2*count as usize;
+    if expected>41 {return 2;}
+    let Ok(addr)=format!("127.0.0.1:{port}").parse::<SocketAddr>() else {return 2;};
+    let timeout=Duration::from_millis(200);
+    let Ok(mut stream)=TcpStream::connect_timeout(&addr,timeout) else {return 1;};
+    if stream.set_read_timeout(Some(timeout)).is_err() || stream.set_write_timeout(Some(timeout)).is_err() {return 1;}
+    if stream.write_all(&gate.frame).is_err() {return 1;}
+    let mut frame=[0u8;41];
+    if stream.read_exact(&mut frame[..expected]).is_err() {return 1;}
+    let mut trailing=[0u8;1];
+    let Ok(n)=stream.read(&mut trailing) else {return 1;};
+    if n!=0 {return 1;}
+    let mut words=[0u16;4];
+    let mut i:usize=0;
+    while i<4 && i<count as usize {
+        let w=parse_read_frame(expected as u32,0x1234,1,fc,count,i as u32,frame);
+        if !w.valid || w.value>65535 {return 1;}
+        words[i]=w.value as u16;
+        i=i+1;
+    }
+    let p=sma_word(kind,count,scale,words);
+    if p.status==0 {return 1;}
+    println!("{{\"status\":{},\"negative\":{},\"magnitude_decimal_string\":\"{}\",\"scale\":{},\"mode\":\"loopback_fixture_only\"}}",p.status,p.negative,p.magnitude,p.scale);
+    return 0;
+}

@@ -239,3 +239,10 @@ rattle_binary(
     srcs = ["src/sma_read_main.rt"],
     deps = [":sma_read_gate", "@rattle//library/std"],
 )
+
+rattle_binary(
+    name = "sma_typed_loopback",
+    root = "src/sma_typed_loopback.rt",
+    srcs = ["src/sma_typed_loopback.rt"],
+    deps = [":sma_read_gate", ":sma_word", ":modbus_read_frame", "@rattle//library/std"],
+)
