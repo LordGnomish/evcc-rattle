@@ -232,3 +232,10 @@ rattle_test(
     size = "small",
     crate = ":sma_read_gate",
 )
+
+rattle_binary(
+    name = "sma_read_shadow",
+    root = "src/sma_read_main.rt",
+    srcs = ["src/sma_read_main.rt"],
+    deps = [":sma_read_gate", "@rattle//library/std"],
+)
