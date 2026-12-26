@@ -9,8 +9,7 @@ heuristic, Rattle or device behavior is implemented here.
 from dataclasses import dataclass
 
 from export_oracle_reference import (
-    MANDATORY_PROFILE, OPTIONAL_PROFILE, Result, Scenario, Stats,
-    solve, validation_errors,
+    OPTIONAL_PROFILE, Result, Scenario, Stats, solve, validation_errors,
 )
 
 CANONICAL_OBJECTIVE = "f7-import-buy-minus-export-sell-nano-eur-v1"
@@ -21,10 +20,20 @@ INDEPENDENTLY_OPTIMAL = "independently_optimal"
 NOT_OPTIMAL = "not_optimal"
 NOT_EVALUATED = "not_evaluated"
 COST_STATUSES = ("feasible", "feasible_optimal")
-COMPLETE_EVIDENCE = {
-    MANDATORY_PROFILE: (24, Stats(24, 24, 0, 1)),
-    OPTIONAL_PROFILE: (48, Stats(48, 48, 0, 2)),
-}
+
+
+def _complete_evidence(scenario):
+    """Derive exact brute-force accounting from the admitted F7 scenario."""
+    active_index = next(
+        index for index, slot in enumerate(scenario.slots)
+        if (slot.pv_wh or slot.buy_ue_per_kwh or slot.sell_ue_per_kwh
+            or slot.export_cap_wh)
+    )
+    active = scenario.slots[active_index]
+    branches = (min(active.pv_wh, active.export_cap_wh) + 1
+                if scenario.profile == OPTIONAL_PROFILE else 1)
+    transitions = active_index + branches * (SLOT_COUNT - active_index)
+    return transitions, Stats(transitions, transitions, 0, branches)
 
 
 @dataclass(frozen=True)
@@ -111,18 +120,22 @@ def compare(first, second):
         if validation_errors(bound.binding.scenario, result.schedule):
             return _rejected("invalid_schedule")
 
-    budget, expected_stats = COMPLETE_EVIDENCE[left.profile]
+    cost_delta = (first.result.schedule.cost_nano_eur
+                  - second.result.schedule.cost_nano_eur)
+    budget, expected_stats = _complete_evidence(left.scenario)
     evidence = solve(left.scenario, budget)
+    if evidence.status == "not_completed":
+        return Comparison(COST_COMPARABLE, "optimum_evidence_not_completed",
+                          cost_delta)
     if (evidence.status != "feasible_optimal" or evidence.stats != expected_stats
             or evidence.profile != left.profile or evidence.schedule is None
             or validation_errors(left.scenario, evidence.schedule)):
-        return _rejected("independent_evidence_failed")
+        return Comparison(COST_COMPARABLE, "optimum_evidence_invalid", cost_delta)
     optimum_key = evidence.schedule.key
     return Comparison(
         COST_COMPARABLE,
         None,
-        (first.result.schedule.cost_nano_eur
-         - second.result.schedule.cost_nano_eur),
+        cost_delta,
         _optimality(first.result.schedule, optimum_key),
         _optimality(second.result.schedule, optimum_key),
     )

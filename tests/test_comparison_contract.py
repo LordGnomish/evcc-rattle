@@ -5,6 +5,7 @@ try:
 except ModuleNotFoundError:  # Support direct test-file execution.
     from oracle_test_support import add_simulator_to_path
 import unittest
+from unittest.mock import patch
 
 add_simulator_to_path()
 
@@ -51,6 +52,19 @@ def optional_results():
     return optional, optimum, nonoptimal
 
 
+def positioned_scenario(active_index, export_cap, profile=OPTIONAL_PROFILE):
+    slots = [INERT] * 24
+    slots[active_index] = Slot(1, 0, -1, export_cap)
+    return Scenario(profile, tuple(slots))
+
+
+def positioned_result(active_index, export_cap):
+    scenario_value = positioned_scenario(active_index, export_cap)
+    branches = export_cap + 1
+    budget = active_index + branches * (24 - active_index)
+    return scenario_value, solve(scenario_value, budget)
+
+
 class ComparisonContractTests(unittest.TestCase):
     def test_positive_zero_delta_and_independent_optimum(self):
         optional, optimum, _ = optional_results()
@@ -77,6 +91,66 @@ class ComparisonContractTests(unittest.TestCase):
         self.assertEqual(comparison.status, COST_COMPARABLE)
         self.assertEqual(comparison.first_optimality, INDEPENDENTLY_OPTIMAL)
         self.assertEqual(comparison.second_optimality, NOT_OPTIMAL)
+
+    def test_last_active_slot_derives_exact_two_branch_evidence(self):
+        optional, optimum = positioned_result(23, 1)
+        self.assertEqual(optimum.stats, Stats(25, 25, 0, 2))
+        mandatory = positioned_scenario(23, 1, MANDATORY_PROFILE)
+        nonoptimal_schedule = solve(mandatory, 24).schedule
+        self.assertEqual(validation_errors(optional, nonoptimal_schedule), ())
+        nonoptimal = Result("feasible_optimal", nonoptimal_schedule,
+                            Stats(25, 25, 0, 2), profile=OPTIONAL_PROFILE)
+        comparison = compare(bound(optional, optimum), bound(optional, nonoptimal))
+        self.assertEqual(comparison.status, COST_COMPARABLE)
+        self.assertIsNone(comparison.reason)
+        self.assertEqual(comparison.cost_delta_nano_eur, -1)
+        self.assertEqual(comparison.first_optimality, INDEPENDENTLY_OPTIMAL)
+        self.assertEqual(comparison.second_optimality, NOT_OPTIMAL)
+
+    def test_zero_export_capacity_boundaries_have_one_complete_branch(self):
+        for active_index in (0, 23):
+            with self.subTest(active_index=active_index):
+                optional, optimum = positioned_result(active_index, 0)
+                self.assertEqual(optimum.stats, Stats(24, 24, 0, 1))
+                self.assertEqual(optimum.schedule.steps[active_index].export_wh, 0)
+                self.assertEqual(optimum.schedule.steps[active_index].curtail_wh, 1)
+                comparison = compare(bound(optional, optimum), bound(optional, optimum))
+                self.assertEqual(comparison.status, COST_COMPARABLE)
+                self.assertIsNone(comparison.reason)
+                self.assertEqual(comparison.first_optimality,
+                                 INDEPENDENTLY_OPTIMAL)
+
+    def test_independent_incomplete_evidence_keeps_cost_comparison_unclaimed(self):
+        optional, optimum, _ = optional_results()
+        incomplete = Result("not_completed", None, Stats(24, 24, 0, 0),
+                            profile=OPTIONAL_PROFILE)
+        with patch("comparison_contract.solve", return_value=incomplete):
+            comparison = compare(bound(optional, optimum), bound(optional, optimum))
+        self.assertEqual(comparison.status, COST_COMPARABLE)
+        self.assertEqual(comparison.reason, "optimum_evidence_not_completed")
+        self.assertEqual(comparison.cost_delta_nano_eur, 0)
+        self.assertEqual(comparison.first_optimality, NOT_EVALUATED)
+        self.assertEqual(comparison.second_optimality, NOT_EVALUATED)
+
+    def test_independent_invalid_evidence_keeps_cost_comparison_unclaimed(self):
+        optional, optimum, _ = optional_results()
+        invalid_values = {
+            "wrong_stats": replace(optimum, stats=Stats()),
+            "invalid_schedule": replace(
+                optimum,
+                schedule=replace(optimum.schedule, cost_nano_eur=999),
+            ),
+        }
+        for name, evidence in invalid_values.items():
+            with self.subTest(name=name):
+                with patch("comparison_contract.solve", return_value=evidence):
+                    comparison = compare(bound(optional, optimum),
+                                         bound(optional, optimum))
+                self.assertEqual(comparison.status, COST_COMPARABLE)
+                self.assertEqual(comparison.reason, "optimum_evidence_invalid")
+                self.assertEqual(comparison.cost_delta_nano_eur, 0)
+                self.assertEqual(comparison.first_optimality, NOT_EVALUATED)
+                self.assertEqual(comparison.second_optimality, NOT_EVALUATED)
 
     def test_same_profile_different_scenario_is_rejected(self):
         first_scenario = scenario(export_cap=1, sell=1, profile=MANDATORY_PROFILE)
