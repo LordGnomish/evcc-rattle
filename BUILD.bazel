@@ -259,3 +259,10 @@ rattle_test(
     size = "small",
     crate = ":idm_power",
 )
+
+rattle_binary(
+    name = "idm_power_shadow",
+    root = "src/idm_main.rt",
+    srcs = ["src/idm_main.rt"],
+    deps = [":idm_power", "@rattle//library/std"],
+)
