@@ -113,3 +113,16 @@ rattle_binary(
     srcs = ["src/modbus_multi_loopback.rt"],
     deps = [":modbus_read_frame", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "battery_target",
+    root = "src/battery_target.rt",
+    srcs = ["src/battery_target.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "battery_target_test",
+    size = "small",
+    crate = ":battery_target",
+)
