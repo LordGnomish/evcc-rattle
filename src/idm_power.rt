@@ -1,0 +1,661 @@
+#![targets("x86_64-linux")]
+
+/// Conditional synthetic IEEE-754 binary32 electrical kW representation.
+/// IDM manual 812184 Rev10 p14 names FLOAT read-only field; it does not
+/// establish actual firmware, function, encoding or word order. No I/O.
+#[derive(Copy, Clone)]
+pub struct PowerBounds { pub status:u32,pub lo_w:u32,pub hi_w:u32 }
+fn empty_power(status:u32)->PowerBounds {return PowerBounds {status,lo_w:0,hi_w:0};}
+pub fn idm_power_bits(bits:u32,encoding_verified:bool,fresh:bool,identity_verified:bool)->PowerBounds {
+    let raw=if bits==0x80000000 {0} else {bits};
+    if raw>0x42c80000 {return empty_power(0);}
+    if !encoding_verified || !fresh || !identity_verified {return empty_power(1);}
+    if raw==0 {return empty_power(2);}
+    let exp=(raw/8388608)%256;
+    let frac=raw%8388608;
+    if exp==0 {return PowerBounds {status:2,lo_w:0,hi_w:1};}
+    if exp>133 {return empty_power(0);}
+    let Some(shift)=150u32.checked_sub(exp) else {return empty_power(0);};
+    if shift>=64 {return PowerBounds {status:2,lo_w:0,hi_w:1};}
+    let Some(mantissa)=(frac as u64).checked_add(8388608) else {return empty_power(0);};
+    let Some(num)=mantissa.checked_mul(1000) else {return empty_power(0);};
+    let mut den:u64=1;
+    let mut i:u32=0;
+    while i<shift && i<64 {
+        let Some(next)=den.checked_mul(2) else {return empty_power(0);};
+        den=next;
+        i=i+1;
+    }
+    if den==0 || i!=shift {return empty_power(0);}
+    let lo=num/den;
+    let hi=if num%den==0 {lo} else {let Some(v)=lo.checked_add(1) else {return empty_power(0);};v};
+    if lo>hi || hi>100000 {return empty_power(0);}
+    return PowerBounds {status:2,lo_w:lo as u32,hi_w:hi as u32};
+}
+/// Order must be independently verified; no heuristic or automatic detection.
+pub fn idm_power_words(order:u32,first:u16,second:u16,encoding_verified:bool,fresh:bool,identity_verified:bool)->PowerBounds {
+    if order!=1 && order!=2 {return empty_power(0);}
+    let hi=if order==1 {first as u32} else {second as u32};
+    let lo=if order==1 {second as u32} else {first as u32};
+    let Some(h)=hi.checked_mul(65536) else {return empty_power(0);};
+    let Some(bits)=h.checked_add(lo) else {return empty_power(0);};
+    return idm_power_bits(bits,encoding_verified,fresh,identity_verified);
+}
+
+#[test]
+fn idm_positive_zero() {
+    let p=idm_power_bits(0u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_negative_zero() {
+    let p=idm_power_bits(2147483648u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_minimum_positive_subnormal() {
+    let p=idm_power_bits(1u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_maximum_positive_subnormal() {
+    let p=idm_power_bits(8388607u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_minimum_positive_normal() {
+    let p=idm_power_bits(8388608u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_exact_binary_value_0_9765625_w() {
+    let p=idm_power_bits(981467136u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_exact_binary_value_1_953125_w() {
+    let p=idm_power_bits(989855744u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1 && p.hi_w == 2);
+}
+
+#[test]
+fn idm_float_immediately_below_decimal_0_001_kw() {
+    let p=idm_power_bits(981668462u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_nearest_float_to_decimal_0_001_kw_is_above_1_w() {
+    let p=idm_power_bits(981668463u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1 && p.hi_w == 2);
+}
+
+#[test]
+fn idm_float_immediately_above_decimal_0_001_kw() {
+    let p=idm_power_bits(981668464u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1 && p.hi_w == 2);
+}
+
+#[test]
+fn idm_float_immediately_below_1_kw() {
+    let p=idm_power_bits(1065353215u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 999 && p.hi_w == 1000);
+}
+
+#[test]
+fn idm_exactly_1_kw() {
+    let p=idm_power_bits(1065353216u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1000 && p.hi_w == 1000);
+}
+
+#[test]
+fn idm_float_immediately_above_1_kw() {
+    let p=idm_power_bits(1065353217u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1000 && p.hi_w == 1001);
+}
+
+#[test]
+fn idm_exact_binary_value_1000_9765625_w() {
+    let p=idm_power_bits(1065361408u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1000 && p.hi_w == 1001);
+}
+
+#[test]
+fn idm_exactly_1_5_kw() {
+    let p=idm_power_bits(1069547520u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1500 && p.hi_w == 1500);
+}
+
+#[test]
+fn idm_float_immediately_below_100_kw() {
+    let p=idm_power_bits(1120403455u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 99999 && p.hi_w == 100000);
+}
+
+#[test]
+fn idm_exactly_100_kw() {
+    let p=idm_power_bits(1120403456u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 100000 && p.hi_w == 100000);
+}
+
+#[test]
+fn idm_float_immediately_above_100_kw() {
+    let p=idm_power_bits(1120403457u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_exactly_101_kw_above_bound() {
+    let p=idm_power_bits(1120534528u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_maximum_finite_binary32_above_bound() {
+    let p=idm_power_bits(2139095039u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_positive_infinity() {
+    let p=idm_power_bits(2139095040u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_negative_infinity() {
+    let p=idm_power_bits(4286578688u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_quiet_nan() {
+    let p=idm_power_bits(2143289344u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_signaling_nan_payload() {
+    let p=idm_power_bits(2141192192u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_negative_minimum_subnormal_is_nonzero() {
+    let p=idm_power_bits(2147483649u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_negative_maximum_subnormal() {
+    let p=idm_power_bits(2155872255u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_negative_1_kw() {
+    let p=idm_power_bits(3212836864u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_valid_1_kw_but_stale() {
+    let p=idm_power_bits(1065353216u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_valid_1_kw_but_order_unconfirmed() {
+    let p=idm_power_bits(1065353216u32,false,true,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_valid_1_kw_but_identity_unconfirmed() {
+    let p=idm_power_bits(1065353216u32,true,true,false);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_valid_1_kw_but_all_flags_false() {
+    let p=idm_power_bits(1065353216u32,false,false,false);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_positive_zero_but_stale() {
+    let p=idm_power_bits(0u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_nan_with_all_flags_false_invalid_precedes_unavailable() {
+    let p=idm_power_bits(2143289344u32,false,false,false);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_negative_value_with_stale_flag_invalid_precedes_unavailable() {
+    let p=idm_power_bits(3212836864u32,true,false,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_above_100_kw_with_unconfirmed_flags_invalid_precedes_unavailable() {
+    let p=idm_power_bits(1120403457u32,false,true,false);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_0() {
+    let p=idm_power_bits(218822738u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_1() {
+    let p=idm_power_bits(3156503982u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_2() {
+    let p=idm_power_bits(2893849935u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_3() {
+    let p=idm_power_bits(83874399u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_4() {
+    let p=idm_power_bits(3007950425u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_5() {
+    let p=idm_power_bits(961889252u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_6() {
+    let p=idm_power_bits(981745137u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1 && p.hi_w == 2);
+}
+
+#[test]
+fn idm_oracle_7() {
+    let p=idm_power_bits(2598365878u32,true,false,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_8() {
+    let p=idm_power_bits(3172491933u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_9() {
+    let p=idm_power_bits(793477976u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_10() {
+    let p=idm_power_bits(2275520213u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_11() {
+    let p=idm_power_bits(1184726602u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_12() {
+    let p=idm_power_bits(530700574u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_13() {
+    let p=idm_power_bits(3209371658u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_14() {
+    let p=idm_power_bits(2877316091u32,true,false,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_15() {
+    let p=idm_power_bits(303866142u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_16() {
+    let p=idm_power_bits(2302350820u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_17() {
+    let p=idm_power_bits(1991069184u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_18() {
+    let p=idm_power_bits(637004124u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_19() {
+    let p=idm_power_bits(2942871343u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_20() {
+    let p=idm_power_bits(3887553769u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_21() {
+    let p=idm_power_bits(579109172u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_22() {
+    let p=idm_power_bits(2750429954u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_23() {
+    let p=idm_power_bits(2660770950u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_24() {
+    let p=idm_power_bits(923021868u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_25() {
+    let p=idm_power_bits(2829086118u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_26() {
+    let p=idm_power_bits(368932071u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_27() {
+    let p=idm_power_bits(1004596504u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 6 && p.hi_w == 7);
+}
+
+#[test]
+fn idm_oracle_28() {
+    let p=idm_power_bits(3039648177u32,true,false,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_29() {
+    let p=idm_power_bits(3284272988u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_30() {
+    let p=idm_power_bits(875821835u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_31() {
+    let p=idm_power_bits(2636911854u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_32() {
+    let p=idm_power_bits(1396758389u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_33() {
+    let p=idm_power_bits(339182159u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_34() {
+    let p=idm_power_bits(2938401135u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_35() {
+    let p=idm_power_bits(978448386u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_36() {
+    let p=idm_power_bits(94564216u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_37() {
+    let p=idm_power_bits(2680181377u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_38() {
+    let p=idm_power_bits(3312434195u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_39() {
+    let p=idm_power_bits(635834966u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_40() {
+    let p=idm_power_bits(2571249083u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_41() {
+    let p=idm_power_bits(3080268792u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_42() {
+    let p=idm_power_bits(429588212u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_43() {
+    let p=idm_power_bits(2863878121u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_44() {
+    let p=idm_power_bits(3143843393u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_45() {
+    let p=idm_power_bits(483918507u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_46() {
+    let p=idm_power_bits(2607521307u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_47() {
+    let p=idm_power_bits(4068981950u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_48() {
+    let p=idm_power_bits(286604549u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_49() {
+    let p=idm_power_bits(2160069278u32,true,false,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_50() {
+    let p=idm_power_bits(4233837951u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_51() {
+    let p=idm_power_bits(640724177u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_52() {
+    let p=idm_power_bits(2161993223u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_53() {
+    let p=idm_power_bits(2642786260u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_54() {
+    let p=idm_power_bits(878952738u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_55() {
+    let p=idm_power_bits(2406921252u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_56() {
+    let p=idm_power_bits(289619277u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_57() {
+    let p=idm_power_bits(460504645u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_58() {
+    let p=idm_power_bits(2861780231u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_59() {
+    let p=idm_power_bits(2622072506u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_60() {
+    let p=idm_power_bits(74221262u32,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 0 && p.hi_w == 1);
+}
+
+#[test]
+fn idm_oracle_61() {
+    let p=idm_power_bits(2592739836u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_62() {
+    let p=idm_power_bits(1513637163u32,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_oracle_63() {
+    let p=idm_power_bits(901027979u32,true,false,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_high_first_1kw() {
+    let p=idm_power_words(1,16256,0,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1000 && p.hi_w == 1000);
+}
+
+#[test]
+fn idm_low_first_1kw() {
+    let p=idm_power_words(2,0,16256,true,true,true);
+    assert!(p.status == 2 && p.lo_w == 1000 && p.hi_w == 1000);
+}
+
+#[test]
+fn idm_unverified_order() {
+    let p=idm_power_words(1,16256,0,false,true,true);
+    assert!(p.status == 1 && p.lo_w == 0 && p.hi_w == 0);
+}
+
+#[test]
+fn idm_invalid_order() {
+    let p=idm_power_words(3,16256,0,true,true,true);
+    assert!(p.status == 0 && p.lo_w == 0 && p.hi_w == 0);
+}

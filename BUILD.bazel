@@ -246,3 +246,16 @@ rattle_binary(
     srcs = ["src/sma_typed_loopback.rt"],
     deps = [":sma_read_gate", ":sma_word", ":modbus_read_frame", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "idm_power",
+    root = "src/idm_power.rt",
+    srcs = ["src/idm_power.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "idm_power_test",
+    size = "small",
+    crate = ":idm_power",
+)
