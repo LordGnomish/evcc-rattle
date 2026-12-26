@@ -159,3 +159,16 @@ rattle_test(
     size = "small",
     crate = ":joint_allocation",
 )
+
+rattle_library(
+    name = "joint_mincost",
+    root = "src/joint_mincost.rt",
+    srcs = ["src/joint_mincost.rt"],
+    deps = [":joint_feasibility", "@rattle//library/std"],
+)
+
+rattle_test(
+    name = "joint_mincost_test",
+    size = "small",
+    crate = ":joint_mincost",
+)

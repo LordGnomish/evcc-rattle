@@ -1,0 +1,1658 @@
+#![targets("x86_64-linux")]
+
+use joint_feasibility::joint_feasibility;
+/// Research min-cost-flow specialization for two divisible grid-side demands.
+/// Common slot prices; residual exchanges avoid independent-greedy contention.
+/// Status4 is bounded solver refusal (no plan), not infeasibility.
+/// No device/phase/BMS/efficiency or formal global optimality assertion.
+#[derive(Copy, Clone)]
+pub struct JointCost { pub status: u32, pub cost_nano_eur: i64, pub ev_wh: [u32;192], pub battery_wh: [u32;192] }
+fn empty_cost(status:u32)->JointCost { return JointCost {status,cost_nano_eur:0,ev_wh:[0;192],battery_wh:[0;192]}; }
+fn jm_min(a:u32,b:u32)->u32 { return if a < b { a } else { b }; }
+pub fn joint_mincost(n: u32, ev_deadline: u32, bat_deadline: u32, ev_goal: u32, bat_goal: u32, fresh: bool, grid: bool, single_writer: bool, hold: bool, site: [u32;192], ev: [u32;192], battery: [u32;192], prices: [i64;192])->JointCost {
+    let mut i: usize = 0;
+    while i < 192 {
+        if prices[i] < -10000000 || prices[i] > 10000000 || (i >= n as usize && prices[i] != 0) { return empty_cost(0); }
+        i = i + 1;
+    }
+    let f = joint_feasibility(n, ev_deadline, bat_deadline, ev_goal, bat_goal, fresh, grid, single_writer, hold, site, ev, battery);
+    if f.status != 3 { return empty_cost(f.status); }
+    let mut out = empty_cost(3);
+    let mut rem_e = ev_goal;
+    let mut rem_b = bat_goal;
+    let mut steps: u32 = 0;
+    while (rem_e != 0 || rem_b != 0) && steps < 4096 {
+        let mut donor_e: usize = 192;
+        let mut donor_b: usize = 192;
+        i = 0;
+        while i < n as usize && i < 192 {
+            let ec = if i < ev_deadline as usize { ev[i] } else { 0 };
+            let bc = if i < bat_deadline as usize { battery[i] } else { 0 };
+            if out.ev_wh[i] > ec || out.battery_wh[i] > bc { return empty_cost(0); }
+            if donor_e >= 192 && out.ev_wh[i] > 0 && out.battery_wh[i] < bc { donor_e = i; }
+            if donor_b >= 192 && out.battery_wh[i] > 0 && out.ev_wh[i] < ec { donor_b = i; }
+            i = i + 1;
+        }
+        let mut best: usize = 192;
+        let mut kind: u8 = 0;
+        let mut best_price: i64 = 0;
+        i = 0;
+        while i < n as usize && i < 192 {
+            let Some(used) = out.ev_wh[i].checked_add(out.battery_wh[i]) else { return empty_cost(0); };
+            if used > site[i] { return empty_cost(0); }
+            if used < site[i] {
+                let ec = if i < ev_deadline as usize { ev[i] } else { 0 };
+                let bc = if i < bat_deadline as usize { battery[i] } else { 0 };
+                let e_room = ec > out.ev_wh[i];
+                let b_room = bc > out.battery_wh[i];
+                let mut path: u8 = 0;
+                if rem_e > 0 && e_room { path = 1; }
+                else if rem_b > 0 && b_room { path = 2; }
+                else if rem_b > 0 && e_room && donor_e < 192 && donor_e != i { path = 3; }
+                else if rem_e > 0 && b_room && donor_b < 192 && donor_b != i { path = 4; }
+                if path != 0 && (best >= 192 || prices[i] < best_price) {
+                    best = i;
+                    best_price = prices[i];
+                    kind = path;
+                }
+            }
+            i = i + 1;
+        }
+        if best >= 192 || best >= n as usize { return empty_cost(4); }
+        let Some(used) = out.ev_wh[best].checked_add(out.battery_wh[best]) else { return empty_cost(0); };
+        let Some(room) = site[best].checked_sub(used) else { return empty_cost(0); };
+        let ec = if best < ev_deadline as usize { ev[best] } else { 0 };
+        let bc = if best < bat_deadline as usize { battery[best] } else { 0 };
+        let Some(e_room) = ec.checked_sub(out.ev_wh[best]) else { return empty_cost(0); };
+        let Some(b_room) = bc.checked_sub(out.battery_wh[best]) else { return empty_cost(0); };
+        let mut delta: u32 = 0;
+        if kind == 1 {
+            delta = jm_min(jm_min(room, e_room), rem_e);
+            if delta == 0 { return empty_cost(4); }
+            let Some(new_e) = out.ev_wh[best].checked_add(delta) else { return empty_cost(0); };
+            let Some(left) = rem_e.checked_sub(delta) else { return empty_cost(0); };
+            out.ev_wh[best] = new_e;
+            rem_e = left;
+        } else if kind == 2 {
+            delta = jm_min(jm_min(room, b_room), rem_b);
+            if delta == 0 { return empty_cost(4); }
+            let Some(new_b) = out.battery_wh[best].checked_add(delta) else { return empty_cost(0); };
+            let Some(left) = rem_b.checked_sub(delta) else { return empty_cost(0); };
+            out.battery_wh[best] = new_b;
+            rem_b = left;
+        } else if kind == 3 {
+            if donor_e >= 192 || donor_e >= n as usize || donor_e == best || donor_e >= bat_deadline as usize { return empty_cost(4); }
+            let Some(donor_room) = battery[donor_e].checked_sub(out.battery_wh[donor_e]) else { return empty_cost(0); };
+            delta = jm_min(jm_min(jm_min(room, e_room), jm_min(out.ev_wh[donor_e], donor_room)), rem_b);
+            if delta == 0 { return empty_cost(4); }
+            let Some(new_e) = out.ev_wh[best].checked_add(delta) else { return empty_cost(0); };
+            let Some(donor_left) = out.ev_wh[donor_e].checked_sub(delta) else { return empty_cost(0); };
+            let Some(donor_new_b) = out.battery_wh[donor_e].checked_add(delta) else { return empty_cost(0); };
+            let Some(left) = rem_b.checked_sub(delta) else { return empty_cost(0); };
+            out.ev_wh[best] = new_e;
+            out.ev_wh[donor_e] = donor_left;
+            out.battery_wh[donor_e] = donor_new_b;
+            rem_b = left;
+        } else if kind == 4 {
+            if donor_b >= 192 || donor_b >= n as usize || donor_b == best || donor_b >= ev_deadline as usize { return empty_cost(4); }
+            let Some(donor_room) = ev[donor_b].checked_sub(out.ev_wh[donor_b]) else { return empty_cost(0); };
+            delta = jm_min(jm_min(jm_min(room, b_room), jm_min(out.battery_wh[donor_b], donor_room)), rem_e);
+            if delta == 0 { return empty_cost(4); }
+            let Some(new_b) = out.battery_wh[best].checked_add(delta) else { return empty_cost(0); };
+            let Some(donor_left) = out.battery_wh[donor_b].checked_sub(delta) else { return empty_cost(0); };
+            let Some(donor_new_e) = out.ev_wh[donor_b].checked_add(delta) else { return empty_cost(0); };
+            let Some(left) = rem_e.checked_sub(delta) else { return empty_cost(0); };
+            out.battery_wh[best] = new_b;
+            out.battery_wh[donor_b] = donor_left;
+            out.ev_wh[donor_b] = donor_new_e;
+            rem_e = left;
+        } else { return empty_cost(4); }
+        steps = steps + 1;
+    }
+    if rem_e != 0 || rem_b != 0 { return empty_cost(4); }
+    let mut sum_e: u32 = 0;
+    let mut sum_b: u32 = 0;
+    let mut cost: i64 = 0;
+    i = 0;
+    while i < 192 {
+        let e = out.ev_wh[i];
+        let b = out.battery_wh[i];
+        if (i >= n as usize && (e != 0 || b != 0)) || (i >= ev_deadline as usize && e != 0) || (i >= bat_deadline as usize && b != 0) || e > ev[i] || b > battery[i] { return empty_cost(0); }
+        let Some(used) = e.checked_add(b) else { return empty_cost(0); };
+        if used > site[i] { return empty_cost(0); }
+        let Some(ne) = sum_e.checked_add(e) else { return empty_cost(0); };
+        let Some(nb) = sum_b.checked_add(b) else { return empty_cost(0); };
+        let Some(term) = (used as i64).checked_mul(prices[i]) else { return empty_cost(0); };
+        let Some(nc) = cost.checked_add(term) else { return empty_cost(0); };
+        sum_e = ne;
+        sum_b = nb;
+        cost = nc;
+        i = i + 1;
+    }
+    if sum_e != ev_goal || sum_b != bat_goal { return empty_cost(0); }
+    out.cost_nano_eur = cost;
+    return out;
+}
+
+
+fn zero_outputs(x:JointCost)->bool { let mut i:usize=0; while i<192 { if x.ev_wh[i]!=0 || x.battery_wh[i]!=0 { return false; } i=i+1; } return true; }
+
+#[test]
+fn mincost_exchange_saves_cost() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 1;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[2] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[1] = 1;
+    prices[2] = 10;
+    let x = joint_mincost(3, 3, 3, 1, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 1);
+}
+
+#[test]
+fn mincost_negative_price_first() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -10;
+    prices[1] = 1;
+    let x = joint_mincost(2, 2, 2, 2, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -29);
+}
+
+#[test]
+fn mincost_all_negative() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    prices[1] = -1;
+    let x = joint_mincost(2, 2, 2, 1, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -4);
+}
+
+#[test]
+fn mincost_both_share_exact() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 5;
+    let x = joint_mincost(1, 1, 1, 60, 40, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 500);
+}
+
+#[test]
+fn mincost_infeasible_joint() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 100;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 100;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 100;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 5;
+    let x = joint_mincost(1, 1, 1, 60, 60, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_ev_earlier_deadline() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 10;
+    prices[1] = -5;
+    let x = joint_mincost(2, 1, 2, 2, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 10);
+}
+
+#[test]
+fn mincost_battery_earlier_deadline() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 10;
+    prices[1] = -5;
+    let x = joint_mincost(2, 2, 1, 2, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 10);
+}
+
+#[test]
+fn mincost_zero_goals() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -100;
+    let x = joint_mincost(1, 1, 1, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_no_site() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 1, 1, 1, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_invalid_price() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 10000001;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 0 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_invalid_negative_price() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -10000001;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 0 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_invalid_tail_price() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = 1;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 0 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_invalid_tail_cap() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 0 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_invalid_n() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let prices: [i64; 192] = [0i64; 192];
+    let x = joint_mincost(0, 0, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 0 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_bad_deadline() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 2, 1, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 0 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_stale() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 1, 1, 1, 0, false, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 1 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_off_grid() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, false, true, false, site, ev, battery, prices);
+    assert!(x.status == 1 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_other_writer() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, true, false, false, site, ev, battery, prices);
+    assert!(x.status == 1 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_hold() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, true, true, true, site, ev, battery, prices);
+    assert!(x.status == 1 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_max_all_negative() {
+    let site: [u32; 192] = [100000u32; 192];
+    let ev: [u32; 192] = [100000u32; 192];
+    let battery: [u32; 192] = [100000u32; 192];
+    let prices: [i64; 192] = [-10000000i64; 192];
+    let x = joint_mincost(192, 192, 192, 9600000, 9600000, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -192000000000000);
+}
+
+#[test]
+fn mincost_max_all_positive() {
+    let site: [u32; 192] = [100000u32; 192];
+    let ev: [u32; 192] = [100000u32; 192];
+    let battery: [u32; 192] = [100000u32; 192];
+    let prices: [i64; 192] = [10000000i64; 192];
+    let x = joint_mincost(192, 192, 192, 9600000, 9600000, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 192000000000000);
+}
+
+#[test]
+fn mincost_oracle_0() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let prices: [i64; 192] = [0i64; 192];
+    let x = joint_mincost(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_1() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let prices: [i64; 192] = [0i64; 192];
+    let x = joint_mincost(1, 1, 0, 5, 7, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_2() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let ev: [u32; 192] = [0u32; 192];
+    let battery: [u32; 192] = [0u32; 192];
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -1;
+    let x = joint_mincost(1, 1, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_3() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    let battery: [u32; 192] = [0u32; 192];
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 3;
+    prices[1] = -2;
+    let x = joint_mincost(2, 2, 2, 3, 3, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_4() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let prices: [i64; 192] = [0i64; 192];
+    let x = joint_mincost(1, 1, 1, 0, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_5() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 3;
+    prices[1] = -2;
+    let x = joint_mincost(2, 1, 1, 5, 5, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_6() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let battery: [u32; 192] = [0u32; 192];
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 2;
+    let x = joint_mincost(1, 0, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_7() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 1;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 1;
+    ev[2] = 1;
+    ev[3] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 3;
+    battery[3] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    prices[1] = 2;
+    prices[2] = 5;
+    prices[3] = 2;
+    let x = joint_mincost(4, 4, 1, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 2);
+}
+
+#[test]
+fn mincost_oracle_8() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 1;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 3;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -4;
+    prices[1] = 3;
+    prices[2] = -4;
+    let x = joint_mincost(3, 0, 2, 0, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -4);
+}
+
+#[test]
+fn mincost_oracle_9() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 1;
+    site[2] = 2;
+    site[3] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    ev[2] = 1;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[2] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -4;
+    prices[1] = -2;
+    prices[2] = 4;
+    prices[3] = -5;
+    let x = joint_mincost(4, 3, 4, 1, 4, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_10() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 2;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 3;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 3;
+    battery[2] = 2;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 5;
+    prices[1] = -1;
+    prices[2] = 3;
+    prices[3] = -3;
+    let x = joint_mincost(4, 3, 4, 1, 3, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_11() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 5;
+    let x = joint_mincost(1, 1, 1, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 5);
+}
+
+#[test]
+fn mincost_oracle_12() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 3;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 2;
+    ev[2] = 3;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    battery[2] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[1] = 2;
+    prices[2] = -5;
+    prices[3] = -1;
+    let x = joint_mincost(4, 0, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_13() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let prices: [i64; 192] = [0i64; 192];
+    let x = joint_mincost(1, 0, 1, 7, 4, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_14() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 2;
+    ev[2] = 1;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    battery[2] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[1] = -5;
+    prices[2] = -2;
+    prices[3] = -5;
+    let x = joint_mincost(4, 0, 3, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_15() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 2;
+    let x = joint_mincost(1, 0, 1, 3, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_16() {
+    let site: [u32; 192] = [0u32; 192];
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 4;
+    let x = joint_mincost(1, 0, 1, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_17() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[2] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -1;
+    prices[1] = 4;
+    let x = joint_mincost(3, 1, 2, 1, 3, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_18() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 2;
+    let battery: [u32; 192] = [0u32; 192];
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = -1;
+    let x = joint_mincost(2, 1, 0, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 1);
+}
+
+#[test]
+fn mincost_oracle_19() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 2;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 1;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[2] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -5;
+    prices[2] = 1;
+    let x = joint_mincost(3, 1, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_20() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 2;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 2;
+    ev[2] = 2;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[3] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -5;
+    prices[1] = -4;
+    prices[2] = 1;
+    prices[3] = 3;
+    let x = joint_mincost(4, 2, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_21() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 1;
+    site[2] = 2;
+    site[3] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 1;
+    ev[3] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 2;
+    battery[2] = 1;
+    battery[3] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 4;
+    prices[1] = 2;
+    prices[2] = -5;
+    prices[3] = 1;
+    let x = joint_mincost(4, 1, 3, 0, 4, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 5);
+}
+
+#[test]
+fn mincost_oracle_22() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 1;
+    site[3] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 2;
+    prices[1] = 4;
+    prices[2] = 5;
+    prices[3] = -2;
+    let x = joint_mincost(4, 1, 1, 2, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 4);
+}
+
+#[test]
+fn mincost_oracle_23() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = -5;
+    let x = joint_mincost(2, 0, 2, 1, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_24() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -4;
+    prices[1] = -2;
+    let x = joint_mincost(2, 1, 0, 1, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -4);
+}
+
+#[test]
+fn mincost_oracle_25() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let battery: [u32; 192] = [0u32; 192];
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -5;
+    let x = joint_mincost(1, 0, 1, 1, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_26() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -4;
+    prices[1] = -2;
+    let x = joint_mincost(2, 1, 1, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_27() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 2;
+    site[2] = 2;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[2] = 3;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -3;
+    prices[1] = 2;
+    prices[2] = -4;
+    prices[3] = -2;
+    let x = joint_mincost(4, 4, 0, 0, 5, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_28() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 3;
+    site[2] = 2;
+    site[3] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 2;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 3;
+    battery[2] = 1;
+    battery[3] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[1] = -5;
+    prices[2] = 5;
+    prices[3] = 4;
+    let x = joint_mincost(4, 1, 4, 0, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -5);
+}
+
+#[test]
+fn mincost_oracle_29() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 3;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = -3;
+    prices[2] = -4;
+    let x = joint_mincost(3, 0, 3, 1, 3, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_30() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[3] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[2] = 2;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = -3;
+    prices[2] = -1;
+    prices[3] = 3;
+    let x = joint_mincost(4, 3, 4, 0, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 1);
+}
+
+#[test]
+fn mincost_oracle_31() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 1;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 2;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    prices[1] = -2;
+    prices[2] = 4;
+    let x = joint_mincost(3, 1, 2, 6, 5, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_32() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 3;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -5;
+    prices[1] = -1;
+    prices[2] = 4;
+    let x = joint_mincost(3, 3, 3, 3, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 1);
+}
+
+#[test]
+fn mincost_oracle_33() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 1;
+    site[2] = 1;
+    site[3] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[2] = 3;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 1;
+    battery[2] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 2;
+    prices[1] = 2;
+    prices[2] = -3;
+    prices[3] = 5;
+    let x = joint_mincost(4, 0, 1, 4, 6, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_34() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    prices[1] = 3;
+    let x = joint_mincost(2, 0, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_35() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    prices[1] = -5;
+    let x = joint_mincost(2, 2, 2, 4, 3, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_36() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 2;
+    ev[2] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 3;
+    battery[2] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[1] = 5;
+    prices[2] = -2;
+    let x = joint_mincost(3, 1, 1, 0, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_37() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    let x = joint_mincost(1, 1, 0, 7, 5, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_38() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[3] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 2;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    battery[2] = 3;
+    battery[3] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = 2;
+    prices[2] = 3;
+    prices[3] = 5;
+    let x = joint_mincost(4, 0, 2, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_39() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[2] = 1;
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 2;
+    battery[2] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -3;
+    prices[1] = -2;
+    prices[2] = 3;
+    let x = joint_mincost(3, 1, 1, 2, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_40() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 1;
+    site[2] = 3;
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 2;
+    battery[2] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 4;
+    prices[1] = -4;
+    prices[2] = -4;
+    let x = joint_mincost(3, 0, 1, 0, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 4);
+}
+
+#[test]
+fn mincost_oracle_41() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -3;
+    let x = joint_mincost(1, 0, 1, 7, 3, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_42() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 3;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -5;
+    prices[1] = 5;
+    prices[2] = 3;
+    prices[3] = -4;
+    let x = joint_mincost(4, 3, 0, 2, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -10);
+}
+
+#[test]
+fn mincost_oracle_43() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 1;
+    site[2] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 2;
+    battery[2] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -3;
+    prices[1] = -3;
+    prices[2] = 5;
+    let x = joint_mincost(3, 3, 2, 3, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -4);
+}
+
+#[test]
+fn mincost_oracle_44() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 1;
+    site[3] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    ev[2] = 1;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[2] = 1;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -1;
+    prices[1] = -2;
+    prices[2] = -5;
+    prices[3] = 5;
+    let x = joint_mincost(4, 3, 3, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_45() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 3;
+    site[2] = 2;
+    site[3] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[2] = 2;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 1;
+    battery[3] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 3;
+    prices[1] = -1;
+    prices[2] = -2;
+    prices[3] = -5;
+    let x = joint_mincost(4, 4, 4, 0, 5, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_46() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[2] = 3;
+    site[3] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 3;
+    ev[2] = 1;
+    ev[3] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    battery[1] = 2;
+    battery[2] = 2;
+    battery[3] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -5;
+    prices[1] = -3;
+    prices[3] = 4;
+    let x = joint_mincost(4, 1, 3, 0, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_47() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    site[1] = 2;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 3;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 3;
+    battery[2] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -1;
+    prices[1] = -1;
+    prices[2] = -4;
+    let x = joint_mincost(3, 0, 2, 5, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_48() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    site[2] = 1;
+    site[3] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 3;
+    ev[2] = 1;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 1;
+    battery[2] = 2;
+    battery[3] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[1] = -5;
+    prices[2] = 3;
+    let x = joint_mincost(4, 0, 2, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_49() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -4;
+    let x = joint_mincost(1, 1, 1, 3, 4, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_50() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 4;
+    let x = joint_mincost(1, 0, 1, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_51() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    let battery: [u32; 192] = [0u32; 192];
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 4;
+    let x = joint_mincost(1, 1, 0, 6, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_52() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 3;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 1;
+    ev[3] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[2] = 3;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 3;
+    prices[1] = -3;
+    prices[2] = -1;
+    prices[3] = 1;
+    let x = joint_mincost(4, 3, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_53() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 2;
+    let ev: [u32; 192] = [0u32; 192];
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 4;
+    let x = joint_mincost(1, 0, 0, 7, 2, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_54() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 2;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[1] = 3;
+    ev[2] = 1;
+    ev[3] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 3;
+    battery[2] = 2;
+    battery[3] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[3] = 1;
+    let x = joint_mincost(4, 3, 4, 2, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 1);
+}
+
+#[test]
+fn mincost_oracle_55() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[1] = 2;
+    site[2] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[1] = 3;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 1;
+    battery[2] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -5;
+    prices[1] = -1;
+    prices[2] = 4;
+    let x = joint_mincost(3, 1, 0, 5, 6, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_56() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 3;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 2;
+    ev[2] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[2] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    prices[1] = -4;
+    prices[2] = -1;
+    let x = joint_mincost(3, 3, 0, 2, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -8);
+}
+
+#[test]
+fn mincost_oracle_57() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 2;
+    site[2] = 2;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 3;
+    ev[2] = 3;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 2;
+    battery[2] = 3;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -2;
+    prices[1] = -5;
+    prices[2] = 1;
+    prices[3] = 5;
+    let x = joint_mincost(4, 2, 1, 1, 7, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_58() {
+    let site: [u32; 192] = [0u32; 192];
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    let x = joint_mincost(1, 1, 0, 0, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == 0);
+}
+
+#[test]
+fn mincost_oracle_59() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[2] = 2;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[2] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -1;
+    prices[1] = 2;
+    prices[2] = 3;
+    prices[3] = -1;
+    let x = joint_mincost(4, 3, 2, 5, 7, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_60() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    site[1] = 3;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 3;
+    ev[1] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 1;
+    battery[1] = 3;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = -1;
+    prices[1] = -4;
+    let x = joint_mincost(2, 2, 1, 3, 0, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -9);
+}
+
+#[test]
+fn mincost_oracle_61() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 1;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 1;
+    let battery: [u32; 192] = [0u32; 192];
+    let prices: [i64; 192] = [0i64; 192];
+    let x = joint_mincost(1, 1, 0, 6, 4, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
+
+#[test]
+fn mincost_oracle_62() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[1] = 2;
+    site[2] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 2;
+    ev[2] = 3;
+    ev[3] = 1;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[0] = 2;
+    battery[1] = 3;
+    battery[2] = 1;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = 1;
+    prices[2] = -1;
+    prices[3] = 5;
+    let x = joint_mincost(4, 4, 3, 1, 1, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 3 && x.cost_nano_eur == -2);
+}
+
+#[test]
+fn mincost_oracle_63() {
+    let mut site: [u32; 192] = [0u32; 192];
+    site[0] = 3;
+    site[3] = 2;
+    let mut ev: [u32; 192] = [0u32; 192];
+    ev[0] = 2;
+    ev[1] = 1;
+    ev[2] = 2;
+    ev[3] = 2;
+    let mut battery: [u32; 192] = [0u32; 192];
+    battery[1] = 2;
+    battery[2] = 2;
+    battery[3] = 1;
+    let mut prices: [i64; 192] = [0i64; 192];
+    prices[0] = 1;
+    prices[1] = -1;
+    prices[2] = 1;
+    prices[3] = 4;
+    let x = joint_mincost(4, 3, 2, 5, 3, true, true, true, false, site, ev, battery, prices);
+    assert!(x.status == 2 && x.cost_nano_eur == 0);
+    assert!(zero_outputs(x));
+}
