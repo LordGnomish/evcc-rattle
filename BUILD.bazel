@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
 
 rattle_library(
@@ -289,4 +290,24 @@ rattle_test(
     name = "hems_admission_test",
     size = "small",
     crate = ":hems_admission",
+)
+
+# Optional, conditional research MCP transport.
+cc_library(
+    name = "hems_mcp_transport",
+    srcs = ["research/hems_mcp/transport.c"],
+    hdrs = glob(["research/hems_mcp/jansson-headers/*.h"]),
+    includes = ["research/hems_mcp/jansson-headers"],
+    linkopts = ["-l:libjansson.so.4"],
+    tags = ["manual"],
+)
+rattle_binary(
+    name = "hems_mcp_native",
+    root = "src/hems_mcp_native.rt",
+    srcs = ["src/hems_mcp_native.rt"],
+    cc_deps = [":hems_mcp_transport"],
+    axioms = ["hems_mcp_native::cave_mcp_next", "hems_mcp_native::cave_mcp_reply"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":hems_admission", "@rattle//library/std"],
 )

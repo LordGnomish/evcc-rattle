@@ -4,3 +4,5 @@ __pycache__/
 .env
 *.env
 *.log
+
+/research/hems_mcp/jansson-headers/

@@ -689,3 +689,31 @@ fn hems_bound_no_requests(){let mut s=hems_scope_fixture();let mut c=test_hems()
 
 #[test]
 fn hems_bound_all_bindings_exact(){let s=hems_scope_fixture();let c=test_hems();let r=hems_adjust_loads();let a=hems_scope_rows();let m=[hems_mirror(a[0]),hems_mirror(a[1]),hems_mirror(a[2])];let v=hems_bound(s,c,r,a,m);assert!(v.decision.status==1 && v.bindings[0]==31 && v.bindings[1]==32 && v.bindings[2]==33 && v.fences[0]==7 && v.fences[1]==7 && v.fences[2]==7 && v.decision.total_w==6500 && v.decision.total_wh==6100);}
+
+// Synthetic MCP fixture only, not a live input source. Actual bound whole-slot policy is invoked.
+pub fn hems_synthetic_preview(scenario:u8)->HemsBoundVerdict {
+    let mut s=hems_scope_fixture();let mut c=test_hems();let r=hems_adjust_loads();let a=hems_scope_rows();let mut m=[hems_mirror(a[0]),hems_mirror(a[1]),hems_mirror(a[2])];
+    if scenario==1 {} else if scenario==2 {c.island=true;} else if scenario==3 {m[0].captured=900;} else if scenario==4 {c.limit_ma[0]=4999;} else if scenario==5 {m[0].current_fence=8;} else if scenario==6 {s.cutover_clear=false;} else {return hems_bound_empty(3);}
+    return hems_bound(s,c,r,a,m);
+}
+
+#[test]
+fn hems_preview_nominal(){let v=hems_synthetic_preview(1);assert!(v.decision.status==1 && v.decision.total_w==6500 && v.decision.total_wh==6100 && v.generation==3 && v.decision.expires==1090);}
+
+#[test]
+fn hems_preview_island(){let v=hems_synthetic_preview(2);assert!(v.decision.status==2 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.decision.expires==0);}
+
+#[test]
+fn hems_preview_stale(){let v=hems_synthetic_preview(3);assert!(v.decision.status==18 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.decision.expires==0);}
+
+#[test]
+fn hems_preview_overbudget(){let v=hems_synthetic_preview(4);assert!(v.decision.status==11 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.decision.expires==0);}
+
+#[test]
+fn hems_preview_wronglease(){let v=hems_synthetic_preview(5);assert!(v.decision.status==17 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.decision.expires==0);}
+
+#[test]
+fn hems_preview_cutover(){let v=hems_synthetic_preview(6);assert!(v.decision.status==14 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.decision.expires==0);}
+
+#[test]
+fn hems_preview_unknown(){let v=hems_synthetic_preview(7);assert!(v.decision.status==3 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.decision.expires==0);}

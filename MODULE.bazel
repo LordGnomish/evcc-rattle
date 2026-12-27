@@ -7,3 +7,6 @@ local_path_override(
     module_name = "rattle",
     path = "../rattle/rattle",
 )
+
+# Match pinned Rattle toolchain C rules for optional research transport.
+bazel_dep(name = "rules_cc", version = "0.2.18")
