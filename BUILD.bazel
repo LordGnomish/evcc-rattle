@@ -457,3 +457,10 @@ rattle_test(name="idm_read_gate_test",size="small",crate=":idm_read_gate")
 # Bounded synthetic SunSpec discovery only; no transport or actuation.
 rattle_library(name="sunspec_discovery",root="src/sunspec_discovery.rt",srcs=["src/sunspec_discovery.rt"],deps=["@rattle//library/std"])
 rattle_test(name="sunspec_discovery_test",size="small",crate=":sunspec_discovery")
+
+# Pure synthetic IDM session state/normalization, no network.
+rattle_library(name="idm_session",root="src/idm_session.rt",srcs=["src/idm_session.rt"],deps=[":idm_read_gate",":idm_power",":modbus_read_frame","@rattle//library/std"])
+rattle_test(name="idm_session_test",size="small",crate=":idm_session")
+# Synthetic role/measurement admission only; no device I/O.
+rattle_library(name="sunspec_meter_role",root="src/sunspec_meter_role.rt",srcs=["src/sunspec_meter_role.rt"],deps=["@rattle//library/std"])
+rattle_test(name="sunspec_meter_role_test",size="small",crate=":sunspec_meter_role")

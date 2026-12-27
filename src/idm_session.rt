@@ -1,0 +1,676 @@
+#![targets("x86_64-linux")]
+use idm_read_gate::idm_read_gate;
+use idm_power::idm_power_words;
+use modbus_read_frame::parse_read_frame;
+
+// Closed synthetic session model only. No sockets, device mapping or control authority.
+// A serial owner must retain the returned state; these pure values do not enforce atomic consumption.
+// All times are externally supplied monotonic milliseconds in the same authenticated domain.
+// Explicit Drop permits cancellation of inert byte/state values; no external resource to release.
+#[derive(Drop)]
+pub struct Session {
+    phase:u32,
+    epoch:u64,
+    transaction:u32,
+    unit:u32,
+    order:u32,
+    profile:u64,
+    device:u64,
+    firmware:u64,
+    started:u64,
+    last:u64,
+    used:usize,
+    frame:[u8;41],
+}
+#[derive(Drop)]
+pub struct StartResult {pub state:Session,pub admitted:bool,pub request:[u8;12]}
+#[derive(Drop)]
+pub struct Sample {
+    pub state:Session,
+    pub status:u32,
+    pub lo_w:u32,
+    pub hi_w:u32,
+    pub capture_lower_ms:u64,
+    pub observed_ms:u64,
+    pub trusted:bool,
+}
+fn terminal()->Session {
+    return Session {phase:0,epoch:0,transaction:0,unit:0,order:0,profile:0,device:0,firmware:0,started:0,last:0,used:0,frame:[0u8;41]};
+}
+pub fn new_session(epoch:u64)->Session {
+    let mut n=terminal();
+    if epoch!=0 {n.phase=1;n.epoch=epoch;}
+    return n;
+}
+fn start_denied()->StartResult {return StartResult {state:terminal(),admitted:false,request:[0u8;12]};}
+fn result(s:Session,status:u32)->Sample {
+    return Sample {state:s,status,lo_w:0,hi_w:0,capture_lower_ms:0,observed_ms:0,trusted:false};
+}
+// A fixture owner passes explicit synthetic profile and address/encoding attestations.
+// No field/word-order guessing, no automatic discovery. The existing native admission constructs the only FC04 request.
+pub fn start(s:Session,epoch:u64,now:u64,transaction:u32,ids:[u64;6],field:[u32;6],request:[u32;4],flags:[bool;6],synthetic:bool)->StartResult {
+    if !synthetic || s.phase!=1 || epoch==0 || s.epoch!=epoch || now>18446744073709551415u64 {return start_denied();}
+    let gate=idm_read_gate(ids[0],ids[1],ids[2],ids[3],ids[4],ids[5],field,request,flags,transaction);
+    if gate.status!=2 {return start_denied();}
+    let n=Session {phase:2,epoch,transaction,unit:field[1],order:field[5],profile:ids[0],device:ids[2],firmware:ids[4],started:now,last:now,used:0,frame:[0u8;41]};
+    return StartResult {state:n,admitted:true,request:gate.frame};
+}
+#[derive(Copy, Clone)]
+pub struct FeedFlags {pub fresh:bool,pub end:bool}
+// Accept bounded fragments (no more than 13 aggregate bytes). 'end' is the synthetic
+// stream-boundary event; exactly one complete frame and confirmed end are required.
+// A zero-byte non-end event is a timer tick. It never renews the total 200 ms deadline.
+pub fn feed(s:Session,epoch:u64,now:u64,observed:[u64;3],flags:FeedFlags,chunk:[u8;13],size:u64)->Sample {
+    if s.phase!=2 || epoch==0 || epoch!=s.epoch || now<s.last || now<s.started || !flags.fresh {return result(terminal(),0);}
+    let Some(age)=now.checked_sub(s.started) else {return result(terminal(),0);};
+    if age>=200 {return result(terminal(),0);}
+    if observed[0]!=s.profile || observed[1]!=s.device || observed[2]!=s.firmware || s.used>13 || size>13 {return result(terminal(),0);}
+    let used=s.used;
+    let size_usize=size as usize;
+    let Some(total)=used.checked_add(size_usize) else {return result(terminal(),0);};
+    if total>13 {return result(terminal(),0);}
+    let mut n=s;
+    n.last=now;
+    let mut i=0usize;
+    while i<size_usize && i<13 {
+        let Some(offset)=used.checked_add(i) else {return result(terminal(),0);};
+        if offset>=13 || offset>=41 {return result(terminal(),0);}
+        n.frame[offset]=chunk[i];
+        i=i+1;
+    }
+    if i!=size_usize {return result(terminal(),0);}
+    n.used=total;
+    if n.used>=9 {
+        let tx=((n.frame[0] as u32)<<8)|(n.frame[1] as u32);
+        if tx!=n.transaction || n.frame[2]!=0 || n.frame[3]!=0 || n.frame[4]!=0 || n.frame[5]!=7 || (n.frame[6] as u32)!=n.unit || n.frame[7]!=4 || n.frame[8]!=4 {return result(terminal(),0);}
+    }
+    if !flags.end {return result(n,1);}
+    if n.used!=13 {return result(terminal(),0);}
+    let first=parse_read_frame(13,n.transaction,n.unit,4,2,0,n.frame);
+    let second=parse_read_frame(13,n.transaction,n.unit,4,2,1,n.frame);
+    if !first.valid || !second.valid || first.value>65535 || second.value>65535 {return result(terminal(),0);}
+    let power=idm_power_words(n.order,first.value as u16,second.value as u16,true,true,true);
+    if power.status!=2 {return result(terminal(),0);}
+    return Sample {state:terminal(),status:2,lo_w:power.lo_w,hi_w:power.hi_w,capture_lower_ms:n.started,observed_ms:now,trusted:false};
+}
+// All tests below are generated from fixtures/idm-session-v1.json; fixture address,
+// profile, unit and order are fabricated, and label 4122 is NOT an assumed PDU offset.
+
+#[test]
+fn idm_session_nominal(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==2 && p0.lo_w==1000 && p0.hi_w==1000 && p0.capture_lower_ms==1000u64 && p0.observed_ms==1010u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_swapped_fixture_order(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,2],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,0,0,63,128],13u64);
+        assert!(p0.status==2 && p0.lo_w==1000 && p0.hi_w==1000 && p0.capture_lower_ms==1000u64 && p0.observed_ms==1010u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_valid_zero_not_missing(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,0,0,0,0],13u64);
+        assert!(p0.status==2 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==1000u64 && p0.observed_ms==1010u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_partial_then_end(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],5u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1100u64,[1,2,3],FeedFlags{fresh:true,end:true},[7,255,4,4,63,128,0,0,0,0,0,0,0],8u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1100u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_complete_without_end_waits(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,0,0,0,0,0,0,0,0,0,0,0,0],0u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_total_deadline_not_renewed(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1199u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1200u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,0,0,0,0,0,0,0,0,0,0,0,0],0u64);
+        assert!(p1.status==0 && p1.lo_w==0 && p1.hi_w==0 && p1.capture_lower_ms==0u64 && p1.observed_ms==0u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_second_start_poisoned(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=start(a.state,11u64,1001u64,4661u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(p0.admitted==false);
+        assert!(p0.request[0]==0 && p0.request[1]==0 && p0.request[2]==0 && p0.request[3]==0 && p0.request[4]==0 && p0.request[5]==0 && p0.request[6]==0 && p0.request[7]==0 && p0.request[8]==0 && p0.request[9]==0 && p0.request[10]==0 && p0.request[11]==0);
+        let p1=feed(p0.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p1.status==0 && p1.lo_w==0 && p1.hi_w==0 && p1.capture_lower_ms==0u64 && p1.observed_ms==0u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_completed_replay_denied(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==2 && p0.lo_w==1000 && p0.hi_w==1000 && p0.capture_lower_ms==1000u64 && p0.observed_ms==1010u64 && p0.trusted==false && p0.state.phase==0);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p1.status==0 && p1.lo_w==0 && p1.hi_w==0 && p1.capture_lower_ms==0u64 && p1.observed_ms==0u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_backward_time_after_fragment(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1050u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],5u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1049u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],5u64);
+        assert!(p1.status==0 && p1.lo_w==0 && p1.hi_w==0 && p1.capture_lower_ms==0u64 && p1.observed_ms==0u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_extra_after_full_frame(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],1u64);
+        assert!(p1.status==0 && p1.lo_w==0 && p1.hi_w==0 && p1.capture_lower_ms==0u64 && p1.observed_ms==0u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_nan(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,127,192,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_unavailable_stale(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:false,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_stale_epoch(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,12u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_zero_epoch(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,0u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_clock_before_start(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,999u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_deadline_equal(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1200u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_deadline_late(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1210u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_truncated(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],12u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_oversized(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],14u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_empty_end(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],0u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_transaction(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[19,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_protocol_hi(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,1,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_protocol_lo(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,1,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_mbap_hi(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,1,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_mbap_length(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,6,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_wrong_unit(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,1,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_wrong_fc(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,3,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_exception_fc(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,132,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_wrong_byte_count(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,2,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_profile_change(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[9,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_device_change(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,9,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_firmware_change(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,9],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_non_synthetic_denied(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],false);
+        assert!(a.admitted==false);
+        assert!(a.request[0]==0 && a.request[1]==0 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==0 && a.request[6]==0 && a.request[7]==0 && a.request[8]==0 && a.request[9]==0 && a.request[10]==0 && a.request[11]==0);
+        assert!(a.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_unverified_admission_denied(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,false,true,false],true);
+        assert!(a.admitted==false);
+        assert!(a.request[0]==0 && a.request[1]==0 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==0 && a.request[6]==0 && a.request[7]==0 && a.request[8]==0 && a.request[9]==0 && a.request[10]==0 && a.request[11]==0);
+        assert!(a.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_clock_max_denied(){
+    {
+        let a=start(new_session(11u64),11u64,18446744073709551615u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==false);
+        assert!(a.request[0]==0 && a.request[1]==0 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==0 && a.request[6]==0 && a.request[7]==0 && a.request[8]==0 && a.request[9]==0 && a.request[10]==0 && a.request[11]==0);
+        assert!(a.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_all_chunk_splits(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],1u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[52,0,0,0,7,255,4,4,63,128,0,0,0],12u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],2u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,0,0,7,255,4,4,63,128,0,0,0,0],11u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],3u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,0,7,255,4,4,63,128,0,0,0,0,0],10u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],4u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,7,255,4,4,63,128,0,0,0,0,0,0],9u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],5u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[7,255,4,4,63,128,0,0,0,0,0,0,0],8u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],6u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[255,4,4,63,128,0,0,0,0,0,0,0,0],7u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],7u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[4,4,63,128,0,0,0,0,0,0,0,0,0],6u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],8u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[4,63,128,0,0,0,0,0,0,0,0,0,0],5u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],9u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[63,128,0,0,0,0,0,0,0,0,0,0,0],4u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],10u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[128,0,0,0,0,0,0,0,0,0,0,0,0],3u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],11u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,0,0,0,0,0,0,0,0,0,0,0,0],2u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,52,0,0,0,7,255,4,4,63,128,0,0],12u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p1.status==2 && p1.lo_w==1000 && p1.hi_w==1000 && p1.capture_lower_ms==1000u64 && p1.observed_ms==1011u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_actual_exception_shape(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,3,255,132,2,63,128,0,0],9u64);
+        assert!(p0.status==0 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_last_in_budget(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1199u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p0.status==2 && p0.lo_w==1000 && p0.hi_w==1000 && p0.capture_lower_ms==1000u64 && p0.observed_ms==1199u64 && p0.trusted==false && p0.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_zero_tick_does_not_refresh(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1199u64,[1,2,3],FeedFlags{fresh:true,end:false},[0,0,0,0,0,0,0,0,0,0,0,0,0],0u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1200u64,[1,2,3],FeedFlags{fresh:true,end:true},[18,52,0,0,0,7,255,4,4,63,128,0,0],13u64);
+        assert!(p1.status==0 && p1.lo_w==0 && p1.hi_w==0 && p1.capture_lower_ms==0u64 && p1.observed_ms==0u64 && p1.trusted==false && p1.state.phase==0);
+    }
+}
+
+#[test]
+fn idm_session_one_byte_fragments(){
+    {
+        let a=start(new_session(11u64),11u64,1000u64,4660u32,[1,1,2,2,3,3],[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],true);
+        assert!(a.admitted==true);
+        assert!(a.request[0]==18 && a.request[1]==52 && a.request[2]==0 && a.request[3]==0 && a.request[4]==0 && a.request[5]==6 && a.request[6]==255 && a.request[7]==4 && a.request[8]==0 && a.request[9]==123 && a.request[10]==0 && a.request[11]==2);
+        let p0=feed(a.state,11u64,1001u64,[1,2,3],FeedFlags{fresh:true,end:false},[18,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p0.status==1 && p0.lo_w==0 && p0.hi_w==0 && p0.capture_lower_ms==0u64 && p0.observed_ms==0u64 && p0.trusted==false && p0.state.phase==2);
+        let p1=feed(p0.state,11u64,1002u64,[1,2,3],FeedFlags{fresh:true,end:false},[52,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p1.status==1 && p1.lo_w==0 && p1.hi_w==0 && p1.capture_lower_ms==0u64 && p1.observed_ms==0u64 && p1.trusted==false && p1.state.phase==2);
+        let p2=feed(p1.state,11u64,1003u64,[1,2,3],FeedFlags{fresh:true,end:false},[0,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p2.status==1 && p2.lo_w==0 && p2.hi_w==0 && p2.capture_lower_ms==0u64 && p2.observed_ms==0u64 && p2.trusted==false && p2.state.phase==2);
+        let p3=feed(p2.state,11u64,1004u64,[1,2,3],FeedFlags{fresh:true,end:false},[0,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p3.status==1 && p3.lo_w==0 && p3.hi_w==0 && p3.capture_lower_ms==0u64 && p3.observed_ms==0u64 && p3.trusted==false && p3.state.phase==2);
+        let p4=feed(p3.state,11u64,1005u64,[1,2,3],FeedFlags{fresh:true,end:false},[0,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p4.status==1 && p4.lo_w==0 && p4.hi_w==0 && p4.capture_lower_ms==0u64 && p4.observed_ms==0u64 && p4.trusted==false && p4.state.phase==2);
+        let p5=feed(p4.state,11u64,1006u64,[1,2,3],FeedFlags{fresh:true,end:false},[7,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p5.status==1 && p5.lo_w==0 && p5.hi_w==0 && p5.capture_lower_ms==0u64 && p5.observed_ms==0u64 && p5.trusted==false && p5.state.phase==2);
+        let p6=feed(p5.state,11u64,1007u64,[1,2,3],FeedFlags{fresh:true,end:false},[255,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p6.status==1 && p6.lo_w==0 && p6.hi_w==0 && p6.capture_lower_ms==0u64 && p6.observed_ms==0u64 && p6.trusted==false && p6.state.phase==2);
+        let p7=feed(p6.state,11u64,1008u64,[1,2,3],FeedFlags{fresh:true,end:false},[4,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p7.status==1 && p7.lo_w==0 && p7.hi_w==0 && p7.capture_lower_ms==0u64 && p7.observed_ms==0u64 && p7.trusted==false && p7.state.phase==2);
+        let p8=feed(p7.state,11u64,1009u64,[1,2,3],FeedFlags{fresh:true,end:false},[4,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p8.status==1 && p8.lo_w==0 && p8.hi_w==0 && p8.capture_lower_ms==0u64 && p8.observed_ms==0u64 && p8.trusted==false && p8.state.phase==2);
+        let p9=feed(p8.state,11u64,1010u64,[1,2,3],FeedFlags{fresh:true,end:false},[63,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p9.status==1 && p9.lo_w==0 && p9.hi_w==0 && p9.capture_lower_ms==0u64 && p9.observed_ms==0u64 && p9.trusted==false && p9.state.phase==2);
+        let p10=feed(p9.state,11u64,1011u64,[1,2,3],FeedFlags{fresh:true,end:false},[128,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p10.status==1 && p10.lo_w==0 && p10.hi_w==0 && p10.capture_lower_ms==0u64 && p10.observed_ms==0u64 && p10.trusted==false && p10.state.phase==2);
+        let p11=feed(p10.state,11u64,1012u64,[1,2,3],FeedFlags{fresh:true,end:false},[0,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p11.status==1 && p11.lo_w==0 && p11.hi_w==0 && p11.capture_lower_ms==0u64 && p11.observed_ms==0u64 && p11.trusted==false && p11.state.phase==2);
+        let p12=feed(p11.state,11u64,1013u64,[1,2,3],FeedFlags{fresh:true,end:true},[0,0,0,0,0,0,0,0,0,0,0,0,0],1u64);
+        assert!(p12.status==2 && p12.lo_w==1000 && p12.hi_w==1000 && p12.capture_lower_ms==1000u64 && p12.observed_ms==1013u64 && p12.trusted==false && p12.state.phase==0);
+    }
+}
