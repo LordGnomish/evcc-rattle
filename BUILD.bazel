@@ -411,3 +411,15 @@ rattle_test(
     size = "small",
     crate = ":reserve_horizon",
 )
+
+rattle_library(
+    name = "site_balance",
+    root = "src/site_balance.rt",
+    srcs = ["src/site_balance.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "site_balance_test",
+    size = "small",
+    crate = ":site_balance",
+)

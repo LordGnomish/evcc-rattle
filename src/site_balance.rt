@@ -1,0 +1,88 @@
+#![targets("x86_64-linux")]
+// Synthetic read-only AC boundary. Already normalized disjoint Wh readings
+// from one aligned interval; upstream topology/window flags are assertions only.
+#[derive(Copy, Clone)]
+pub struct SiteBalanceInput {
+    pub grid_import: i64,
+    pub grid_export: i64,
+    pub pv_ac: i64,
+    pub hybrid_out: i64,
+    pub hybrid_in: i64,
+    pub battery_out: i64,
+    pub battery_in: i64,
+    pub known_load: i64,
+    pub tolerance: i64,
+    pub topology_verified: bool, pub window_verified: bool,
+    pub supply_complete: bool, pub loads_complete: bool,
+}
+#[derive(Copy, Clone)]
+pub struct SiteBalanceOutput {
+    pub code: u8, pub known: bool, pub supply: i64,
+    pub measured_load: i64, pub residual: i64, pub loads_complete: bool,
+}
+fn denied(code:u8)->SiteBalanceOutput {
+ return SiteBalanceOutput {code:code,known:false,supply:0,measured_load:0,residual:0,loads_complete:false};
+}
+fn valid_energy(v:i64)->bool {return v>=0 && v<=100000000;}
+pub fn evaluate(x:SiteBalanceInput)->SiteBalanceOutput {
+ if !x.topology_verified || !x.window_verified {return denied(2);}
+ if !valid_energy(x.grid_import) || !valid_energy(x.grid_export) || !valid_energy(x.pv_ac) || !valid_energy(x.hybrid_out) || !valid_energy(x.hybrid_in) || !valid_energy(x.battery_out) || !valid_energy(x.battery_in) || !valid_energy(x.known_load) || !valid_energy(x.tolerance) {return denied(2);}
+ if !x.supply_complete {return denied(3);}
+ let Some(a)=x.grid_import.checked_add(x.pv_ac) else {return denied(2);};
+ let Some(b)=a.checked_add(x.hybrid_out) else {return denied(2);};
+ let Some(c)=b.checked_add(x.battery_out) else {return denied(2);};
+ let Some(d)=c.checked_sub(x.grid_export) else {return denied(2);};
+ let Some(e)=d.checked_sub(x.hybrid_in) else {return denied(2);};
+ let Some(supply)=e.checked_sub(x.battery_in) else {return denied(2);};
+ let Some(residual)=supply.checked_sub(x.known_load) else {return denied(2);};
+ let Some(negative_tolerance)=0i64.checked_sub(x.tolerance) else {return denied(2);};
+ let mut code=1u8;
+ if residual<negative_tolerance {code=4;} else if !x.loads_complete {code=5;} else if residual>x.tolerance {code=6;}
+ return SiteBalanceOutput {code:code,known:true,supply:supply,measured_load:x.known_load,residual:residual,loads_complete:x.loads_complete};
+}
+fn synthetic()->SiteBalanceInput {return SiteBalanceInput {
+grid_import:0,grid_export:0,pv_ac:0,hybrid_out:0,hybrid_in:0,battery_out:0,battery_in:0,known_load:0,tolerance:0,
+topology_verified:true,window_verified:true,supply_complete:true,loads_complete:true};}
+fn matching(x:SiteBalanceInput,code:u8,s:i64,l:i64,r:i64)->bool {
+ let y=evaluate(x);return y.code==code && y.known && y.supply==s && y.measured_load==l && y.residual==r && y.loads_complete==x.loads_complete;
+}
+fn masked(x:SiteBalanceInput,code:u8)->bool {
+ let y=evaluate(x);return y.code==code && !y.known && y.supply==0 && y.measured_load==0 && y.residual==0 && !y.loads_complete;
+}
+
+#[test]
+fn balance_grid_only(){let mut x=synthetic();x.grid_import=1000;x.known_load=600;assert!(matching(x,6,1000,600,400));}
+#[test]
+fn balance_zero(){let mut x=synthetic();assert!(matching(x,1,0,0,0));}
+#[test]
+fn balance_multi_pv_battery(){let mut x=synthetic();x.grid_import=500;x.pv_ac=1200;x.battery_out=300;x.battery_in=100;x.known_load=1200;assert!(matching(x,6,1900,1200,700));}
+#[test]
+fn balance_export_charge(){let mut x=synthetic();x.grid_import=100;x.grid_export=700;x.pv_ac=1500;x.battery_in=200;x.known_load=500;assert!(matching(x,6,700,500,200));}
+#[test]
+fn balance_hybrid_terminal_only(){let mut x=synthetic();x.grid_import=200;x.hybrid_out=1000;x.known_load=700;assert!(matching(x,6,1200,700,500));}
+#[test]
+fn balance_hybrid_charge(){let mut x=synthetic();x.grid_import=800;x.hybrid_in=500;x.known_load=300;assert!(matching(x,1,300,300,0));}
+#[test]
+fn balance_missing_supply(){let mut x=synthetic();x.grid_import=200;x.known_load=700;x.supply_complete=false;assert!(masked(x,3));}
+#[test]
+fn balance_missing_load(){let mut x=synthetic();x.grid_import=1000;x.known_load=500;x.loads_complete=false;assert!(matching(x,5,1000,500,500));}
+#[test]
+fn balance_negative_residual(){let mut x=synthetic();x.grid_import=100;x.known_load=500;assert!(matching(x,4,100,500,-400));}
+#[test]
+fn balance_negative_net(){let mut x=synthetic();x.grid_export=100;assert!(matching(x,4,-100,0,-100));}
+#[test]
+fn balance_tolerance_negative_exact(){let mut x=synthetic();x.grid_import=95;x.known_load=100;x.tolerance=5;assert!(matching(x,1,95,100,-5));}
+#[test]
+fn balance_tolerance_positive_exact(){let mut x=synthetic();x.grid_import=105;x.known_load=100;x.tolerance=5;assert!(matching(x,1,105,100,5));}
+#[test]
+fn balance_duplicate_topology_not_verified(){let mut x=synthetic();x.topology_verified=false;assert!(masked(x,2));}
+#[test]
+fn balance_window_not_aligned(){let mut x=synthetic();x.window_verified=false;assert!(masked(x,2));}
+#[test]
+fn balance_negative_raw(){let mut x=synthetic();x.pv_ac=-1;assert!(masked(x,2));}
+#[test]
+fn balance_out_of_bounds(){let mut x=synthetic();x.battery_out=100000001;assert!(masked(x,2));}
+#[test]
+fn balance_all_supply_max_bound(){let mut x=synthetic();x.grid_import=100000000;x.pv_ac=100000000;x.hybrid_out=100000000;x.battery_out=100000000;x.known_load=100000000;assert!(matching(x,6,400000000,100000000,300000000));}
+#[test]
+fn balance_incomplete_contradiction(){let mut x=synthetic();x.grid_import=100;x.known_load=500;x.loads_complete=false;assert!(matching(x,4,100,500,-400));}
