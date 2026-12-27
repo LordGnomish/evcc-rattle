@@ -1,4 +1,6 @@
 #![targets("x86_64-linux")]
+use goe_http::{GoeHttpFields,goe_http_gate};
+use tesla_bound::{TeslaBoundInput,tesla_bound_read};
 // Pure whole-current-slot admission of up to three explicit discretionary requests: heat, EV, battery charge. No partial grant, clip, optimization or physical command. Separate conservative AC peak W, AC Wh, per-phase absolute mA (independently verified; never derive from average watts/nominal voltage or subtract PV) and worst-case battery DC Wh. Full-slot peak*duration energy ceil is a deliberately conservative required bound. Existing autonomous equipment behavior is unchanged in every outcome. The actual authenticated immutable plan/snapshot, physical equipment, target-side single writer and atomic application are outside this model; flags are synthetic evidence only.
 #[derive(Copy, Clone)]
 pub struct HemsContext {pub verified:bool,pub single_writer:bool,pub lease_verified:bool,pub protected_ok:bool,pub island:bool,pub budget_verified:bool,pub phase_verified:bool,pub forecast_required:bool,pub forecast_verified:bool,pub tariff_required:bool,pub tariff_verified:bool,pub plan:u64,pub expected_plan:u64,pub snapshot:u64,pub expected_snapshot:u64,pub generation:u64,pub expected_generation:u64,pub lease:u64,pub expected_lease:u64,pub now:u64,pub capture:u64,pub ttl:u64,pub slot_start:u64,pub slot_end:u64,pub plan_expires:u64,pub lease_expires:u64,pub other_w:u64,pub limit_w:u64,pub other_wh:u64,pub limit_wh:u64,pub background_ma:[u64;3],pub limit_ma:[u64;3],pub battery_verified:bool,pub battery_available:u64,pub other_dc:u64,pub reserve_dc:u64}
@@ -717,3 +719,1073 @@ fn hems_preview_cutover(){let v=hems_synthetic_preview(6);assert!(v.decision.sta
 
 #[test]
 fn hems_preview_unknown(){let v=hems_synthetic_preview(7);assert!(v.decision.status==3 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.decision.expires==0);}
+
+// EV-only inert adapter-to-whole-slot bridge. Original HEMS scope, plan, rows and
+// writer lease are passed unchanged. Reported allowance never supplies measured
+// current or W/Wh: independently attested meter and conservative envelope required.
+// Tesla original capture milliseconds mapped exactly to HEMS seconds using the
+// externally attested clock domain. No charge command or actual device access.
+#[derive(Copy, Clone)]
+pub struct EvReadBinding {pub generation:u64,pub digest:[u64;4],pub plan:u64,pub snapshot:u64,pub lease:u64,pub clock:u64,pub expected_pair:u64,pub observed_pair:u64,pub paired_charger:u64,pub paired_vehicle:u64,pub expected_vehicle:u64,pub expected_tesla_source:u64,pub expected_tesla_binding:u64,pub expected_tesla_scope:u64,pub expected_tesla_kind:u8,pub charger:u64,pub charger_binding:u64,pub charger_profile:u64,pub charger_profile_revision:u64,pub goe_capture:u64,pub meter_capture:u64,pub pair_capture:u64,pub meter_charger:u64,pub meter_binding:u64,pub meter_mask:u8,pub meter_ma:[u64;3],pub max_skew:u64,pub goe_identity:bool,pub goe_profile:bool,pub pair_verified:bool,pub meter_verified:bool,pub envelope_verified:bool,pub amp_semantics_verified:bool}
+pub fn ev_adapter_to_slot(s:HemsConfigScope,c:HemsContext,r:[HemsLoad;3],a:[HemsBinding;3],m:[HemsMirror;3],e:EvReadBinding,g:GoeHttpFields,t:TeslaBoundInput)->HemsBoundVerdict {
+    if r[0].present || !r[1].present || r[2].present || e.generation!=s.generation || !hems_digest_eq(e.digest,s.digest) || e.plan!=c.plan || e.snapshot!=c.snapshot || e.lease!=c.lease || e.clock==0 || e.max_skew>5 {return hems_bound_empty(20);}
+    let row=a[1];let mirror=m[1];let load=r[1];
+    if !e.pair_verified || e.expected_pair==0 || e.observed_pair!=e.expected_pair || e.paired_charger!=row.physical || e.paired_vehicle!=e.expected_vehicle || e.expected_vehicle==0 || e.expected_tesla_source==0 || e.expected_tesla_binding==0 || e.expected_tesla_scope==0 || t.expected_vehicle!=e.expected_vehicle || t.expected_source!=e.expected_tesla_source || t.expected_binding!=e.expected_tesla_binding || t.expected_scope!=e.expected_tesla_scope || t.expected_kind!=e.expected_tesla_kind || e.charger!=row.physical || e.charger_binding!=row.binding || e.charger_profile!=row.profile || e.charger_profile_revision!=row.profile_revision || e.meter_charger!=row.physical || e.meter_binding!=row.binding {return hems_bound_empty(21);}
+    if row.ttl==0 || row.ttl>86400 || c.now>18446744073709551u64 || e.goe_capture!=mirror.captured || e.goe_capture>c.now || e.meter_capture>c.now || e.pair_capture>c.now || c.now-e.goe_capture>=row.ttl || c.now-e.meter_capture>=row.ttl || c.now-e.pair_capture>=row.ttl || t.expected_clock!=e.clock || t.clock!=e.clock || t.now!=c.now*1000 {return hems_bound_empty(23);}
+    if t.captured>t.now {return hems_bound_empty(23);}
+    let captures=[t.captured,e.goe_capture*1000,e.meter_capture*1000,e.pair_capture*1000];
+    let mut low= captures[0];let mut high= captures[0];
+    let mut i:usize=1;while i<4 {if captures[i]<low {low=captures[i];} if captures[i]>high {high=captures[i];} i=i+1;}
+    if high-low>e.max_skew*1000 {return hems_bound_empty(23);}
+    let charger=goe_http_gate(g,e.goe_identity,e.goe_profile,true);
+    let vehicle=tesla_bound_read(t);
+    if charger.code!=0 || charger.allow!=1 || (charger.car!=2 && charger.car!=3) || vehicle.code!=1 || !vehicle.limit_known || vehicle.soc>=vehicle.limit {return hems_bound_empty(22);}
+    let ev_expiry=vehicle.expires/1000;
+    if ev_expiry<=c.now {return hems_bound_empty(23);}
+    if !e.meter_verified || !e.envelope_verified || !e.amp_semantics_verified || e.meter_mask!=row.phases || row.phases==0 || row.phases>7 || load.mask!=row.phases {return hems_bound_empty(24);}
+    let allowed=(charger.allowed_amps as u64)*1000;
+    let mut i:usize=0;while i<3 {let bit:u8=if i==0 {1} else if i==1 {2} else {4};if (row.phases&bit)==0 {if e.meter_ma[i]!=0 {return hems_bound_empty(24);}} else {if load.ma[i]>allowed || e.meter_ma[i]>load.ma[i] {return hems_bound_empty(24);}} i=i+1;}
+    let mut v= hems_bound(s,c,r,a,m);
+    if v.decision.status!=1 {return v;}
+    if ev_expiry<v.decision.expires {v.decision.expires=ev_expiry;}
+    let meter_exp=e.meter_capture+row.ttl;let pair_exp=e.pair_capture+row.ttl;
+    if meter_exp<v.decision.expires {v.decision.expires=meter_exp;}
+    if pair_exp<v.decision.expires {v.decision.expires=pair_exp;}
+    return v;
+}
+fn ev_bridge_binding()->EvReadBinding {return EvReadBinding {generation:3,digest:[1,2,3,4],plan:1,snapshot:2,lease:4,clock:10,expected_pair:77,observed_pair:77,paired_charger:11,paired_vehicle:7,expected_vehicle:7,expected_tesla_source:42,expected_tesla_binding:3,expected_tesla_scope:8,expected_tesla_kind:1,charger:11,charger_binding:32,charger_profile:2,charger_profile_revision:1,goe_capture:990,meter_capture:991,pair_capture:990,meter_charger:11,meter_binding:32,meter_mask:2,meter_ma:[0,3000,0],max_skew:5,goe_identity:true,goe_profile:true,pair_verified:true,meter_verified:true,envelope_verified:true,amp_semantics_verified:true};}
+fn ev_bridge_tesla()->TeslaBoundInput {return TeslaBoundInput {expected_source:42,expected_vehicle:7,expected_binding:3,expected_scope:8,expected_profile:1,expected_clock:10,expected_kind:1,source:42,vehicle:7,binding:3,scope:8,profile:1,clock:10,kind:1,seq:22,prior_seq:21,now:1000000,captured:990000,received:995000,ttl:100000,identity_verified:true,capture_attested:true,unique_claims:true,soc_known:true,soc:6000,total_known:true,total:9000,limit_known:true,limit:8000,reserve:2000};}
+fn ev_bridge_goe()->GoeHttpFields {return GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:1,requested:32};}
+
+#[test]
+fn ev_bridge_nominal() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1090 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7 && v.digest[0]==1);
+}
+
+#[test]
+fn ev_bridge_waiting() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    g.car=3;
+    e.meter_ma=[0,0,0];
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1090 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7 && v.digest[0]==1);
+}
+
+#[test]
+fn ev_bridge_limit_at_100() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.limit=10000;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1090 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7 && v.digest[0]==1);
+}
+
+#[test]
+fn ev_bridge_low_soc_still_valid() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.soc=0;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1090 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7 && v.digest[0]==1);
+}
+
+#[test]
+fn ev_bridge_earlier_tesla_expiry() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.ttl=50001;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1040 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7 && v.digest[0]==1);
+}
+
+#[test]
+fn ev_bridge_skew_exact() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.captured=986000;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1086 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7 && v.digest[0]==1);
+}
+
+#[test]
+fn ev_bridge_separate_meter_zero() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_ma=[0,0,0];
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1090 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7 && v.digest[0]==1);
+}
+
+#[test]
+fn ev_bridge_ev_absent() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    r[1]=absent_load();
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_heat_also_present() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    r[0].present=true;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_unknown_scope() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.digest=[4,3,2,1];
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_generation() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.generation=4;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_snapshot() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.snapshot=3;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_plan() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.plan=8;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_lease() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.lease=8;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_clock_missing() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.clock=0;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_bad_skew_policy() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.max_skew=6;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==20 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_current_pair() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.observed_pair=78;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_zero_pair() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.expected_pair=0;
+    e.observed_pair=0;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_unverified_pair() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.pair_verified=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_paired_charger() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.paired_charger=10;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_paired_vehicle() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.paired_vehicle=8;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_tesla_vehicle() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.vehicle=8;
+    t.expected_vehicle=8;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_tesla_source() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.source=43;
+    t.expected_source=43;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_tesla_binding() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.binding=4;
+    t.expected_binding=4;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_tesla_scope() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.scope=9;
+    t.expected_scope=9;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_tesla_kind() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.kind=2;
+    t.expected_kind=2;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_goe_charger() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.charger=12;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_goe_profile() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.charger_profile=3;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_goe_profile_revision() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.charger_profile_revision=2;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_goe_binding() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.charger_binding=31;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_meter_charger() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_charger=12;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_meter_binding() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_binding=31;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_goe_unverified() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.goe_identity=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_goe_firmware() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    g.version_match=0;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_goe_fault() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    g.error=1;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_goe_disallowed() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    g.alw=0;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_goe_idle() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    g.car=1;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_goe_complete() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    g.car=4;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_tesla_soc_missing() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.soc_known=false;
+    t.soc=0;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_tesla_limit_unknown() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.limit_known=false;
+    t.limit=0;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_tesla_limit_reached() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.soc=8000;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_tesla_limit_exceeded() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.soc=9000;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_tesla_capture_unverified() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.capture_attested=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_goe_mirror_mismatch() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    m[1].captured=989;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_meter_future() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_capture=1001;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_pair_stale() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.pair_capture=900;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_samples_nonsimultaneous() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.captured=985000;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_clock_unit_mismatch() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.now=1000;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_wrong_clock_domain() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.clock=11;
+    t.expected_clock=11;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_expiry_subsecond_floor() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    t.ttl=10001;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_meter_unverified() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_verified=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_phase_semantics_unknown() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.amp_semantics_verified=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_envelope_unverified() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.envelope_verified=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_meter_wrong_phase() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_mask=1;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_meter_hidden_unused_phase() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_ma=[1,3000,0];
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_measured_over_envelope() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    e.meter_ma=[0,4001,0];
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_reported_allow_below_plan() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    g.allowed=3;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_plan_phase_exceeds_allowed() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    r[1].ma=[0,17000,0];
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_actual_hems_island() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    c.island=true;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==2 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_actual_hems_over_budget() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    c.limit_w=2000;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==9 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_actual_hems_phase_limit() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    c.limit_ma[1]=5999;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==11 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_actual_hems_bad_fence() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    m[1].current_fence=8;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==17 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_actual_hems_cutover() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    s.cutover_clear=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==14 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+#[test]
+fn ev_bridge_actual_hems_bad_lease() {
+    let mut s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();r[2]=absent_load();a[0]=hems_zero_row();a[2]=hems_zero_row();
+    let mut m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let mut g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    c.single_writer=false;
+    let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+    assert!(v.decision.status==5 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
