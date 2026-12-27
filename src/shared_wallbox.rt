@@ -1,0 +1,316 @@
+#![targets("x86_64-linux")]
+/// Narrow synthetic current-slot PV-only reject-only advisory; no charge command.
+#[derive(Copy, Clone)]
+pub struct Input {
+ pub tesla_wh:u64,pub prius_wh:u64,pub wallbox:u64,pub expected_wallbox:u64,
+ pub pair_vehicle:u32,pub receipt_vehicle:u32,pub pair_epoch:u64,pub receipt_epoch:u64,
+ pub pair_verified:bool,pub scope_verified:bool,pub soc_quality:u32,pub departure_verified:bool,pub deadline_pending:bool,pub vehicle_cap_wh:u64,
+ pub battery_reserve_verified:bool,pub battery_reserve_protected:bool,pub pv_exclusive:bool,pub pv_after_protected_wh:u64,
+ pub grid_possible:bool,pub battery_possible:bool,
+}
+#[derive(Copy, Clone)]
+pub struct Output {pub status:u32,pub vehicle:u32,pub advisory_wh:u64,pub departure_guaranteed:bool,pub actionable:bool}
+fn denied(status:u32)->Output {return Output {status,vehicle:0,advisory_wh:0,departure_guaranteed:false,actionable:false};}
+fn admit(x:Input)->Output {
+ if x.tesla_wh>0 && x.prius_wh>0 {return denied(2);}
+ if x.tesla_wh==0 && x.prius_wh==0 {return denied(9);}
+ let vehicle=if x.tesla_wh>0 {1u32} else {2u32};
+ let wh=if x.tesla_wh>0 {x.tesla_wh} else {x.prius_wh};
+ if x.wallbox==0 || x.wallbox!=x.expected_wallbox || x.pair_epoch==0 || x.pair_epoch!=x.receipt_epoch ||
+    !x.pair_verified || !x.scope_verified || x.pair_vehicle!=vehicle || x.receipt_vehicle!=vehicle {return denied(1);}
+ if x.soc_quality==0 {return denied(3);}
+ if x.soc_quality==2 {return denied(4);}
+ if x.soc_quality!=1 {return denied(8);}
+ if !x.departure_verified || !x.deadline_pending || wh>x.vehicle_cap_wh {return denied(5);}
+ if !x.battery_reserve_verified || !x.battery_reserve_protected || !x.pv_exclusive ||
+    wh>x.pv_after_protected_wh || x.grid_possible || x.battery_possible {return denied(6);}
+ return Output {status:7,vehicle,advisory_wh:wh,departure_guaranteed:false,actionable:false};
+}
+#[test]
+fn wallbox_tesla_solar() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==7u32);
+    assert!(r.vehicle==1u32);
+    assert!(r.advisory_wh==100u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_prius_separate_binding() {
+    let r=admit(Input {tesla_wh:0u64,prius_wh:100u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:2u32,receipt_vehicle:2u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==7u32);
+    assert!(r.vehicle==2u32);
+    assert!(r.advisory_wh==100u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_two_simultaneous_requests() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:100u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==2u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_idle_not_charge() {
+    let r=admit(Input {tesla_wh:0u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==9u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_wrong_wallbox() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:2u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_zero_wallbox() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:0u64,expected_wallbox:0u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_pair_unverified() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:false,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_scope_unverified() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:false,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_wrong_connected_vehicle() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:2u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_no_connected_vehicle() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:0u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_prius_cannot_borrow_tesla_soc() {
+    let r=admit(Input {tesla_wh:0u64,prius_wh:100u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:2u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_stale_pair_after_cable_swap() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:11u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_zero_pair_epoch() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:0u64,receipt_epoch:0u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==1u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_tesla_unknown_soc() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:0u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==3u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_tesla_stale_soc() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:2u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==4u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_prius_unknown_soc() {
+    let r=admit(Input {tesla_wh:0u64,prius_wh:100u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:2u32,receipt_vehicle:2u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:0u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==3u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_prius_stale_soc() {
+    let r=admit(Input {tesla_wh:0u64,prius_wh:100u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:2u32,receipt_vehicle:2u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:2u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==4u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_invalid_soc_not_unknown() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:3u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==8u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_departure_unverified() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:false,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==5u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_deadline_passed() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:false,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==5u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_vehicle_cap_zero() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:0u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==5u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_vehicle_cap_short() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:99u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==5u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_exact_vehicle_cap() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:100u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==7u32);
+    assert!(r.vehicle==1u32);
+    assert!(r.advisory_wh==100u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_battery_reserve_unknown() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:false,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_battery_reserve_not_protected() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:false,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_pv_origin_unverified() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:false,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_pv_short_after_reservation() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:99u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_pv_exact_after_reservation() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:100u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==7u32);
+    assert!(r.vehicle==1u32);
+    assert!(r.advisory_wh==100u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_pv_zero_not_enough() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:0u64,grid_possible:false,battery_possible:false});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_grid_not_solar_even_if_cheap() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:true,battery_possible:false});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_battery_cannot_supply_solar_only() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:true});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}
+#[test]
+fn wallbox_no_battery_borrow_even_above_floor() {
+    let r=admit(Input {tesla_wh:100u64,prius_wh:0u64,wallbox:1u64,expected_wallbox:1u64,pair_vehicle:1u32,receipt_vehicle:1u32,pair_epoch:12u64,receipt_epoch:12u64,pair_verified:true,scope_verified:true,soc_quality:1u32,departure_verified:true,deadline_pending:true,vehicle_cap_wh:200u64,battery_reserve_verified:true,battery_reserve_protected:true,pv_exclusive:true,pv_after_protected_wh:200u64,grid_possible:false,battery_possible:true});
+    assert!(r.status==6u32);
+    assert!(r.vehicle==0u32);
+    assert!(r.advisory_wh==0u64);
+    assert!(r.departure_guaranteed==false);
+    assert!(r.actionable==false);
+}

@@ -468,3 +468,7 @@ rattle_test(name="sunspec_meter_role_test",size="small",crate=":sunspec_meter_ro
 # Additive synthetic read-only display fixture; no runtime reader.
 rattle_library(name="readonly_onboarding",root="src/readonly_onboarding.rt",srcs=["src/readonly_onboarding.rt"],deps=[":sunspec_meter_role",":idm_session","@rattle//library/std"])
 rattle_test(name="readonly_onboarding_test",size="small",crate=":readonly_onboarding")
+
+# Pure synthetic one-wallbox PV-only admission, no transport or commands.
+rattle_library(name="shared_wallbox",root="src/shared_wallbox.rt",srcs=["src/shared_wallbox.rt"],deps=["@rattle//library/std"])
+rattle_test(name="shared_wallbox_test",size="small",crate=":shared_wallbox")
