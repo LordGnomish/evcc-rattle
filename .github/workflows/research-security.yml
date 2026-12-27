@@ -1,0 +1,175 @@
+name: Public research security baseline
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "31 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-security:
+    if: github.repository == 'LordGnomish/evcc-rattle' && github.event.repository.private == false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    outputs:
+      python: ${{ steps.inventory.outputs.python }}
+      c_cpp: ${{ steps.inventory.outputs.c_cpp }}
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify local source guard tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s security -p 'test_*.py' -v
+          python3 security/check_repository.py --out "$RUNNER_TEMP/research-source-preflight.json"
+      - name: Verify history is available and scan secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --is-shallow-repository)" = false
+          git log --all -m -1 >/dev/null
+          image=ghcr.io/gitleaks/gitleaks@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+          docker run --rm --platform linux/amd64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1g -e HOME=/tmp -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src --tmpfs /tmp:rw,nosuid,nodev,size=128m -v "$GITHUB_WORKSPACE:/src:ro" -w /src "$image" version
+          docker run --rm --platform linux/amd64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1g -e HOME=/tmp -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src --tmpfs /tmp:rw,nosuid,nodev,size=128m -v "$GITHUB_WORKSPACE:/src:ro" -w /src "$image" git --redact=100 --no-banner --exit-code=1 --log-opts='--all -m HEAD' /src
+          docker run --rm --platform linux/amd64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 1g -e HOME=/tmp --tmpfs /tmp:rw,nosuid,nodev,size=128m -v "$GITHUB_WORKSPACE:/src:ro" -w /src "$image" dir --redact=100 --no-banner --exit-code=1 /src
+      - name: Archive exact tracked public source and inventory scope
+        id: inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          evidence="$RUNNER_TEMP/research-source-evidence"
+          mkdir -p "$evidence/source"
+          python3 security/check_repository.py --out "$evidence/source-inventory.json"
+          git archive --format=tar HEAD | gzip -n > "$evidence/source.tar.gz"
+          tar -xzf "$evidence/source.tar.gz" -C "$evidence/source"
+          python3 security/check_repository.py --out "$evidence/source-inventory.json" --archive-root "$evidence/source"
+          python3 - "$evidence/source-inventory.json" "$GITHUB_OUTPUT" <<'PY'
+          import json, pathlib, sys
+          data=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          with pathlib.Path(sys.argv[2]).open("a") as out:
+              for lang in ("python","c_cpp"):
+                  out.write(f"{lang}={'true' if data['languages'][lang]>0 else 'false'}\n")
+          print("Tracked source scope:",data["languages"])
+          print("Python non-security source count:",data["python_non_security_count"])
+          print("Native languages are unsupported by CodeQL; independent existing native gates remain required.")
+          PY
+      - name: Source SBOM only (not compiler or runtime SBOM)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          path: ${{ runner.temp }}/research-source-evidence/source
+          format: cyclonedx-json
+          output-file: ${{ runner.temp }}/research-source-evidence/source.cdx.json
+          syft-version: v1.58.0
+          upload-artifact: "false"
+          upload-release-assets: "false"
+          dependency-snapshot: "false"
+      - name: Validate source-only evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/research-source-evidence"
+          test -s source.tar.gz && test -s source.cdx.json && test -s source-inventory.json
+          python3 - <<'PY'
+          import json,pathlib
+          sbom=json.loads(pathlib.Path("source.cdx.json").read_text())
+          assert sbom.get("bomFormat")=="CycloneDX"
+          assert str(sbom.get("specVersion",""))
+          assert isinstance(sbom.get("components",[]),list)
+          print("Source SBOM schema verified; not vulnerability clearance or runtime inventory.")
+          PY
+          sha256sum source.tar.gz source.cdx.json source-inventory.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload source-only inventory and SBOM evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: research-source-inventory-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/research-source-evidence/source.cdx.json
+            ${{ runner.temp }}/research-source-evidence/source-inventory.json
+            ${{ runner.temp }}/research-source-evidence/SHA256SUMS
+            ${{ runner.temp }}/research-source-evidence/source.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+      - name: Honest unsupported security coverage
+        run: |
+          echo "DAST not applicable to this synthetic source-only baseline (no deployed test service)."
+          echo "Native Rattle/Blood/AnTT SAST and runtime/compiler SCA/SBOM are not established by this workflow."
+          echo "No release, artifact signing, production or device access."
+  dependency-review:
+    needs: source-security
+    if: github.event_name == 'pull_request' && github.repository == 'LordGnomish/evcc-rattle' && github.event.repository.private == false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Supported dependency graph change vulnerability gate (PR only)
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
+        with:
+          vulnerability-check: true
+          license-check: false
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          warn-only: false
+          comment-summary-in-pr: never
+      - name: Scope statement
+        run: echo "Only supported PR dependency graph deltas; no native compiler/runtime SCA or full existing-dependency historical clearance. License policy needs separate approval."
+  codeql-python:
+    needs: source-security
+    if: needs.source-security.outputs.python == 'true' && github.repository == 'LordGnomish/evcc-rattle' && github.event.repository.private == false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: python
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          category: /language:python
+          output: ${{ runner.temp }}/codeql-results-python
+      - name: Require actual SARIF and review all reported findings
+        run: python3 security/check_sarif.py "$RUNNER_TEMP/codeql-results-python"
+  codeql-c-cpp:
+    needs: source-security
+    if: needs.source-security.outputs.c_cpp == 'true' && github.repository == 'LordGnomish/evcc-rattle' && github.event.repository.private == false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: c-cpp
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          category: /language:c-cpp
+          output: ${{ runner.temp }}/codeql-results-c-cpp
+      - name: Require actual SARIF and review all reported findings
+        run: python3 security/check_sarif.py "$RUNNER_TEMP/codeql-results-c-cpp"
