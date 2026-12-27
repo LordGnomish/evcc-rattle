@@ -1,0 +1,7 @@
+# Forecast uncertainty budget (research only)
+
+A pure native advisory over an independently admitted complete forecast horizon: each demand/PV bound is expressed in already normalized battery-side usable Wh. Input provenance flags are fixture assertions, never evidence of real source authentication. Original capture and bounded TTL use a half-open interval; absent forecasts are rejected, not imputed as zero.
+
+The lower budget adds the protected reserve to the nonnegative aggregate pessimistic energy deficit, capped at usable capacity. The upper headroom budget leaves space for the nonnegative aggregate optimistic surplus, without consuming protected reserve. If lower exceeds upper, reserve has priority; if aggregate pessimistic deficit exceeds usable energy above reserve, report residual shortfall. No command, price recommendation, or reserve change is emitted. SOC below reserve is a valid observation, not an authorization.
+
+**Aggregate totals cannot prove chronological feasibility, ability to charge or discharge, grid/island behavior, per-phase envelope, thermal/vehicle constraints, efficiencies, or actual solar production.** A chronological optimizer still has to recheck all slot constraints, forecast receipt identity, current physical state, and independent safety. In conflict and shortfall cases, no automatic physical action is implied. Current source-only fixture tests cover valid/stale/invalid input, grey/sunny bounds, exact TTL, overflow, and interval conflict. Native compile evidence is reported separately after execution.

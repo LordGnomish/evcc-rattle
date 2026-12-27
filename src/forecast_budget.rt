@@ -1,0 +1,521 @@
+// Standalone synthetic research; no actual device or control paths.
+// Conservative advisory budget only. It establishes neither chronology nor a
+// guarantee; the existing chronological optimizer must enforce every slot constraint.
+#![targets("x86_64-linux")]
+
+#[derive(Copy, Clone)]
+pub struct ForecastBudgetInput {
+    pub source_verified: bool,
+    pub horizon_complete: bool,
+    pub identity_match: bool,
+    pub clock_match: bool,
+    pub capture_verified: bool,
+    pub now: u64,
+    pub capture: u64,
+    pub ttl: u64,
+    pub capacity: i64,
+    pub reserve: i64,
+    pub soc: i64,
+    pub pv_low: i64,
+    pub pv_high: i64,
+    pub demand_low: i64,
+    pub demand_high: i64,
+}
+
+#[derive(Copy, Clone)]
+pub struct ForecastBudgetOutput {
+    pub code: u8,
+    pub lower: i64,
+    pub upper: i64,
+    pub shortfall: i64,
+    pub additional: i64,
+    pub conflict: bool,
+    pub expiry: u64,
+}
+
+fn forecast_budget_denied() -> ForecastBudgetOutput {
+    return ForecastBudgetOutput {
+        code: 2,
+        lower: 0,
+        upper: 0,
+        shortfall: 0,
+        additional: 0,
+        conflict: false,
+        expiry: 0,
+    };
+}
+
+fn forecast_budget_energy_valid(value: i64) -> bool {
+    return value >= 0 && value <= 100000000;
+}
+
+pub fn forecast_budget_evaluate(
+    input: ForecastBudgetInput,
+) -> ForecastBudgetOutput {
+    if !input.source_verified
+        || !input.horizon_complete
+        || !input.identity_match
+        || !input.clock_match
+        || !input.capture_verified
+    {
+        return forecast_budget_denied();
+    }
+
+    if input.capture == 0 || input.capture > input.now {
+        return forecast_budget_denied();
+    }
+
+    if input.ttl == 0 || input.ttl > 86400 {
+        return forecast_budget_denied();
+    }
+
+    if !forecast_budget_energy_valid(input.capacity)
+        || !forecast_budget_energy_valid(input.reserve)
+        || !forecast_budget_energy_valid(input.soc)
+        || !forecast_budget_energy_valid(input.pv_low)
+        || !forecast_budget_energy_valid(input.pv_high)
+        || !forecast_budget_energy_valid(input.demand_low)
+        || !forecast_budget_energy_valid(input.demand_high)
+    {
+        return forecast_budget_denied();
+    }
+
+    if input.capacity == 0
+        || input.reserve > input.capacity
+        || input.soc > input.capacity
+        || input.pv_low > input.pv_high
+        || input.demand_low > input.demand_high
+    {
+        return forecast_budget_denied();
+    }
+
+    let Some(expiry) = input.capture.checked_add(input.ttl) else {
+        return forecast_budget_denied();
+    };
+
+    // Guarded by capture <= now.
+    let Some(age) = input.now.checked_sub(input.capture) else {return forecast_budget_denied();};
+    if age >= input.ttl {
+        return forecast_budget_denied();
+    }
+
+    // Every following energy operation is bounded by the validated range
+    // 0..=100000000, or by a guard establishing a nonnegative subtraction.
+    let Some(raw_worst)=input.demand_high.checked_sub(input.pv_low) else {return forecast_budget_denied();};
+    let mut worst = raw_worst;
+    if worst < 0 {
+        worst = 0;
+    }
+
+    let Some(lower_need)=input.reserve.checked_add(worst) else {return forecast_budget_denied();};
+    let mut lower = lower_need;
+    if lower > input.capacity {
+        lower = input.capacity;
+    }
+
+    let Some(raw_sunny)=input.pv_high.checked_sub(input.demand_low) else {return forecast_budget_denied();};
+    let mut sunny = raw_sunny;
+    if sunny < 0 {
+        sunny = 0;
+    }
+
+    let Some(available_headroom)=input.capacity.checked_sub(input.reserve) else {return forecast_budget_denied();};
+    let mut headroom = sunny;
+    if headroom > available_headroom {
+        headroom = available_headroom;
+    }
+
+    let Some(upper)=input.capacity.checked_sub(headroom) else {return forecast_budget_denied();};
+
+    let mut shortfall = 0i64;
+    if lower_need > input.capacity {
+        let Some(v)=lower_need.checked_sub(input.capacity) else {return forecast_budget_denied();}; shortfall=v;
+    }
+
+    let mut additional = 0i64;
+    if lower > input.soc {
+        let Some(v)=lower.checked_sub(input.soc) else {return forecast_budget_denied();}; additional=v;
+    }
+
+    let mut code: u8 = 1;
+    if shortfall > 0 {
+        code = 3;
+    } else if lower > upper {
+        code = 4;
+    }
+
+    let conflict = lower > upper || code == 3;
+
+    return ForecastBudgetOutput {
+        code: code,
+        lower: lower,
+        upper: upper,
+        shortfall: shortfall,
+        additional: additional,
+        conflict: conflict,
+        expiry: expiry,
+    };
+}
+
+fn forecast_budget_valid_input() -> ForecastBudgetInput {
+    return ForecastBudgetInput {
+        source_verified: true,
+        horizon_complete: true,
+        identity_match: true,
+        clock_match: true,
+        capture_verified: true,
+        now: 1000,
+        capture: 900,
+        ttl: 200,
+        capacity: 1000,
+        reserve: 200,
+        soc: 500,
+        pv_low: 100,
+        pv_high: 300,
+        demand_low: 400,
+        demand_high: 600,
+    };
+}
+
+fn forecast_budget_is_denied(output: ForecastBudgetOutput)->bool {
+    return output.code==2 && output.lower==0 && output.upper==0 && output.shortfall==0 && output.additional==0 && !output.conflict && output.expiry==0;
+}
+
+#[test]
+fn forecast_budget_positive_grey_day() {
+    let output = forecast_budget_evaluate(forecast_budget_valid_input());
+    assert!(output.code == 1);
+    assert!(output.lower == 700);
+    assert!(output.upper == 1000);
+    assert!(output.shortfall == 0);
+    assert!(output.additional == 200);
+    assert!(output.conflict == false);
+    assert!(output.expiry == 1100);
+}
+
+#[test]
+fn forecast_budget_positive_sunny_day() {
+    let mut input = forecast_budget_valid_input();
+    input.reserve = 100;
+    input.soc = 500;
+    input.pv_low = 500;
+    input.pv_high = 900;
+    input.demand_low = 100;
+    input.demand_high = 500;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 1);
+    assert!(output.lower == 100);
+    assert!(output.upper == 200);
+    assert!(output.shortfall == 0);
+    assert!(output.additional == 0);
+    assert!(output.conflict == false);
+}
+
+#[test]
+fn forecast_budget_zero_demand_and_pv_valid() {
+    let mut input = forecast_budget_valid_input();
+    input.capacity = 500;
+    input.reserve = 100;
+    input.soc = 200;
+    input.pv_low = 0;
+    input.pv_high = 0;
+    input.demand_low = 0;
+    input.demand_high = 0;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 1);
+    assert!(output.lower == 100);
+    assert!(output.upper == 500);
+    assert!(output.shortfall == 0);
+    assert!(output.additional == 0);
+    assert!(output.conflict == false);
+}
+
+#[test]
+fn forecast_budget_max_bounds_shortfall() {
+    let mut input = forecast_budget_valid_input();
+    input.capacity = 100000000;
+    input.reserve = 100000000;
+    input.soc = 100000000;
+    input.pv_low = 0;
+    input.pv_high = 100000000;
+    input.demand_low = 0;
+    input.demand_high = 100000000;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 3);
+    assert!(output.lower == 100000000);
+    assert!(output.upper == 100000000);
+    assert!(output.shortfall == 100000000);
+    assert!(output.additional == 0);
+    assert!(output.conflict == true);
+}
+
+#[test]
+fn forecast_budget_max_bounds_feasible() {
+    let mut input = forecast_budget_valid_input();
+    input.capacity = 100000000;
+    input.reserve = 0;
+    input.soc = 0;
+    input.pv_low = 0;
+    input.pv_high = 0;
+    input.demand_low = 0;
+    input.demand_high = 100000000;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 1);
+    assert!(output.lower == 100000000);
+    assert!(output.upper == 100000000);
+    assert!(output.shortfall == 0);
+    assert!(output.additional == 100000000);
+    assert!(output.conflict == false);
+}
+
+#[test]
+fn forecast_budget_exact_ttl_edge_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capture = 800;
+    input.ttl = 200;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_one_second_before_ttl_valid() {
+    let mut input = forecast_budget_valid_input();
+    input.capture = 801;
+    input.ttl = 200;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 1);
+    assert!(output.expiry == 1001);
+}
+
+#[test]
+fn forecast_budget_stale_capture_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capture = 500;
+    input.ttl = 200;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_future_capture_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capture = 1001;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_zero_capture_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capture = 0;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_zero_ttl_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.ttl = 0;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_excessive_ttl_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.ttl = 86401;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_maximum_ttl_valid() {
+    let mut input = forecast_budget_valid_input();
+    input.capture = 1;
+    input.ttl = 86400;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 1);
+    assert!(output.expiry == 86401);
+}
+
+#[test]
+fn forecast_budget_expiry_overflow_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.now = 18446744073709551615;
+    input.capture = 18446744073709551614;
+    input.ttl = 2;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_unverified_source_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.source_verified = false;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_incomplete_horizon_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.horizon_complete = false;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_identity_mismatch_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.identity_match = false;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_clock_mismatch_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.clock_match = false;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_unverified_capture_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capture_verified = false;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_zero_capacity_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capacity = 0;
+    input.reserve = 0;
+    input.soc = 0;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_negative_capacity_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capacity = -1;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_oversized_capacity_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.capacity = 100000001;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_reserve_above_capacity_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.reserve = 1001;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_negative_reserve_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.reserve = -1;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_soc_above_capacity_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.soc = 1001;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_invalid_pv_order_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.pv_low = 301;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_invalid_demand_order_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.demand_low = 601;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_negative_canonical_value_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.pv_low = -1;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_forecast_above_bound_denied() {
+    let mut input = forecast_budget_valid_input();
+    input.demand_high = 100000001;
+    assert!(forecast_budget_is_denied(forecast_budget_evaluate(input)));
+}
+
+#[test]
+fn forecast_budget_soc_below_reserve_valid() {
+    let mut input = forecast_budget_valid_input();
+    input.reserve = 800;
+    input.soc = 100;
+    input.demand_low = 50;
+    input.demand_high = 100;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 1);
+    assert!(output.lower == 800);
+    assert!(output.upper == 1000);
+    assert!(output.shortfall == 0);
+    assert!(output.additional == 700);
+    assert!(output.conflict == false);
+}
+
+#[test]
+fn forecast_budget_deficit_conflict_and_shortfall() {
+    let mut input = forecast_budget_valid_input();
+    input.reserve = 800;
+    input.soc = 100;
+    input.pv_low = 0;
+    input.pv_high = 1000;
+    input.demand_low = 0;
+    input.demand_high = 500;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 3);
+    assert!(output.lower == 1000);
+    assert!(output.upper == 800);
+    assert!(output.shortfall == 300);
+    assert!(output.additional == 900);
+    assert!(output.conflict == true);
+}
+
+#[test]
+fn forecast_budget_feasible_reserve_interval_conflict() {
+    let mut input = forecast_budget_valid_input();
+    input.reserve = 600;
+    input.soc = 900;
+    input.pv_low = 100;
+    input.pv_high = 1000;
+    input.demand_low = 0;
+    input.demand_high = 300;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 4);
+    assert!(output.lower == 800);
+    assert!(output.upper == 600);
+    assert!(output.shortfall == 0);
+    assert!(output.additional == 0);
+    assert!(output.conflict == true);
+}
+
+#[test]
+fn forecast_budget_no_negative_additional() {
+    let mut input = forecast_budget_valid_input();
+    input.soc = 1000;
+    let output = forecast_budget_evaluate(input);
+    assert!(output.code == 1);
+    assert!(output.lower == 700);
+    assert!(output.additional == 0);
+}
+
+#[test]
+fn forecast_budget_denied_outputs_are_canonical_zero() {
+    let mut input = forecast_budget_valid_input();
+    input.source_verified = false;
+    input.soc = -100;
+    input.pv_high = 100000001;
+    let output = forecast_budget_evaluate(input);
+    assert!(forecast_budget_is_denied(output));
+}

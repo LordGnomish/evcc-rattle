@@ -373,3 +373,16 @@ rattle_test(
     size = "small",
     crate = ":tesla_bound",
 )
+
+# Bounded synthetic horizon budget advisory; no transport or actuation.
+rattle_library(
+    name = "forecast_budget",
+    root = "src/forecast_budget.rt",
+    srcs = ["src/forecast_budget.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "forecast_budget_test",
+    size = "small",
+    crate = ":forecast_budget",
+)
