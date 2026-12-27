@@ -341,3 +341,23 @@ rattle_binary(
     tags = ["manual"],
     deps = [":goe_http", "@rattle//library/std"],
 )
+
+# Fixed loopback-only read transport; manually built conditional research executable.
+cc_library(
+    name = "goe_http_loopback_boundary",
+    srcs = ["research/goe_http/fetch_loopback.c"],
+    hdrs = glob(["research/goe_http/curl-headers/curl/*.h"], allow_empty = True),
+    includes = ["research/goe_http/curl-headers"],
+    linkopts = ["-l:libcurl.so.4"],
+    tags = ["manual"],
+)
+rattle_binary(
+    name = "goe_http_loopback_native",
+    root = "src/goe_http_loopback_native.rt",
+    srcs = ["src/goe_http_loopback_native.rt"],
+    cc_deps = [":goe_http_loopback_boundary", ":goe_http_json_boundary"],
+    axioms = ["goe_http_loopback_native::cave_goe_http_get_loopback", "goe_http_loopback_native::cave_goe_http_parse"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":goe_http", "@rattle//library/std"],
+)
