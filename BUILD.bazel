@@ -435,3 +435,15 @@ rattle_test(
     size = "small",
     crate = ":historical_cost",
 )
+
+# Companion raw-only research binary; previous trusted synthetic fixture untouched.
+rattle_binary(
+    name = "goe_http_untrusted",
+    root = "src/goe_http_untrusted.rt",
+    srcs = ["src/goe_http_untrusted.rt"],
+    cc_deps = [":goe_http_loopback_boundary", ":goe_http_json_boundary"],
+    axioms = ["goe_http_untrusted::cave_goe_http_get_loopback", "goe_http_untrusted::cave_goe_http_parse"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":goe_http", "@rattle//library/std"],
+)
