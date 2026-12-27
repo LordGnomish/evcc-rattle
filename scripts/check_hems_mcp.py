@@ -17,7 +17,7 @@ def run(messages):
             assert r["id"] not in out
             out[r["id"]]=r
     return out
-scenarios=[("nominal",1),("island",2),("stale",18),("over_budget",11),("wrong_lease",17),("cutover",14),("ev_nominal",1),("ev_wrong_pair",21),("ev_no_meter",24),("ev_stale",23),("ev_limit",22),("ev_island",2),("ev_unsafe_phase",24),("ev_over_budget",9)]
+scenarios=[("nominal",1),("island",2),("stale",18),("over_budget",11),("wrong_lease",17),("cutover",14),("ev_nominal",1),("ev_wrong_pair",21),("ev_no_meter",24),("ev_stale",23),("ev_limit",22),("ev_island",2),("ev_unsafe_phase",24),("ev_over_budget",9),("ev_receipt_mismatch",25),("ev_pair_epoch",26)]
 def call(i,args,meta=None,name="hems_slot_preview"):
     p={"name":name,"arguments":args}
     if meta:p["_meta"]=meta
@@ -27,7 +27,7 @@ def check_response(row,code,name="nominal"):
     assert not result.get("isError",False) and len(result["content"])==1
     positive=code==1
     ev=name.startswith("ev_")
-    assert json.loads(result["content"][0]["text"])=={"status":code,"total_w":(2500 if ev else 6500) if positive else 0,"total_wh":(2100 if ev else 6100) if positive else 0,"phase_ma":([1000,6000,3000] if ev else [5000,6000,7000]) if positive else [0,0,0],"discretionary_dc_wh":0,"generation":3 if positive else 0,"expires":1090 if positive else 0,"trusted":False,"mode":"synthetic_hems_preview"}
+    assert json.loads(result["content"][0]["text"])=={"status":code,"total_w":(2500 if ev else 6500) if positive else 0,"total_wh":(2100 if ev else 6100) if positive else 0,"phase_ma":([1000,6000,3000] if ev else [5000,6000,7000]) if positive else [0,0,0],"discretionary_dc_wh":0,"generation":3 if positive else 0,"expires":(1020 if ev else 1090) if positive else 0,"trusted":False,"mode":"synthetic_hems_preview"}
 def denied(row):
     assert "error" in row or row.get("result",{}).get("isError") is True
 def suite(base,meta):
@@ -53,7 +53,7 @@ assert out[1]["result"]["protocolVersion"]=="2025-11-25"
 verify(out,10)
 meta={"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}
 verify(run(suite(30,meta)),30)
-print("40 actual synthetic HEMS MCP request cases PASS; legacy and modern, no authenticated inputs or device I/O")
+print("44 actual synthetic HEMS MCP request cases PASS; legacy and modern, no authenticated inputs or device I/O")
 if not prefix:
     dup='{"jsonrpc":"2.0","id":9,"method":"tools/list","method":"apply","params":{}}\n'
     p=subprocess.run([str(binpath)],input=dup,text=True,capture_output=True,timeout=5)
