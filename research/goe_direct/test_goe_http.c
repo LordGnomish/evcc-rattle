@@ -22,6 +22,14 @@ static const char ok_response[] =
  "\r\n"
  "{\"car\":1}";
 
+static const char malformed_status_response[] =
+ "HTTP/1.1 2000 OK\r\n"
+ "Content-Type: application/json\r\n"
+ "Content-Length: 9\r\n"
+ "Connection: close\r\n"
+ "\r\n"
+ "{\"car\":1}";
+
 static const char duplicate_response[] =
  "HTTP/1.1 200 OK\r\n"
  "Content-Type: application/json\r\n"
@@ -256,6 +264,7 @@ int main(void){
  pass&=test_address_filter();
  if(rfc1918_allowed((const uint8_t[]){192,168,1,0},24)||rfc1918_allowed((const uint8_t[]){192,168,1,255},24)||rfc1918_allowed((const uint8_t[]){192,168,1,1},8)||rfc1918_allowed((const uint8_t[]){10,0,0,1},32))return 1;
  pass&=run_case("exact status receipt",ok_response,0,1);
+ pass&=run_case("malformed 2000 status",malformed_status_response,0,0);
  pass&=run_case("duplicate header",duplicate_response,0,0);
  pass&=run_case("conflicting framing",framing_response,0,0);
  pass&=run_case("UTF-8 JSON MIME",mime_response,0,1);

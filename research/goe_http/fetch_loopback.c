@@ -18,7 +18,7 @@ static size_t headers(char *p,size_t s,size_t n,void *v){
  if(k<2||p[k-2]!='\r'||p[k-1]!='\n')return 0;
  k-=2;
  if(!k){x->done=1;return 2;}
- if(k>=5&&!memcmp(p,"HTTP/",5)){if(++x->status_lines!=1)return 0;return k+2;}
+ if(k>=5&&!memcmp(p,"HTTP/",5)){if(++x->status_lines!=1||k<13||memcmp(p,"HTTP/1.1 200 ",13)!=0)return 0;return k+2;}
  const char *colon=memchr(p,':',k);if(!colon||colon==p)return 0;
  size_t name=(size_t)(colon-p);const char *a=colon+1,*z=p+k;
  while(a<z&&(*a==' '||*a=='\t'))++a;while(z>a&&(z[-1]==' '||z[-1]=='\t'))--z;
