@@ -311,3 +311,33 @@ rattle_binary(
     tags = ["manual"],
     deps = [":hems_admission", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "goe_http",
+    root = "src/goe_http.rt",
+    srcs = ["src/goe_http.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "goe_http_test",
+    size = "small",
+    crate = ":goe_http",
+)
+cc_library(
+    name = "goe_http_json_boundary",
+    srcs = ["research/goe_http/parse.c"],
+    hdrs = glob(["research/hems_mcp/jansson-headers/*.h"], allow_empty = True),
+    includes = ["research/hems_mcp/jansson-headers"],
+    linkopts = ["-l:libjansson.so.4"],
+    tags = ["manual"],
+)
+rattle_binary(
+    name = "goe_http_native",
+    root = "src/goe_http_native.rt",
+    srcs = ["src/goe_http_native.rt"],
+    cc_deps = [":goe_http_json_boundary"],
+    axioms = ["goe_http_native::cave_goe_http_parse"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":goe_http", "@rattle//library/std"],
+)

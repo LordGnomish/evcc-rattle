@@ -1,0 +1,106 @@
+#![targets("x86_64-linux")]
+// Read-only reported go-e HTTP fields. Never actual current/power, health clearance or authorization. External exact installed profile, identity and freshness required.
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct GoeHttpFields {pub shape:u8,pub version_match:u8,pub car_known:u8,pub error_known:u8,pub allowed_known:u8,pub car:u8,pub error:u8,pub allowed:u8,pub alw:u8,pub adi:u8,pub requested:u8}
+#[derive(Copy, Clone)]
+pub struct GoeHttpResult {pub code:u8,pub car:u8,pub allow:u8,pub allowed_amps:u8,pub requested_amps:u8,pub adapter_16a:u8,pub reported_error:u8}
+
+fn goe_http_empty(code:u8,error:u8)->GoeHttpResult {return GoeHttpResult {code:code,car:0,allow:0,allowed_amps:0,requested_amps:0,adapter_16a:0,reported_error:error};}
+pub fn goe_http_gate(x:GoeHttpFields,identity:bool,profile:bool,fresh:bool)->GoeHttpResult {
+    if x.shape!=1 || x.version_match>1 || x.car_known>1 || x.error_known>1 || x.allowed_known>1 || x.alw>1 || x.adi>1 || (x.car_known==0 && x.car!=0) || (x.error_known==0 && x.error!=0) || (x.allowed_known==0 && x.allowed!=0) || (x.car_known==1 && x.car>6) || (x.allowed_known==1 && x.allowed>32) {return goe_http_empty(2,0);}
+    if !identity || !fresh {return goe_http_empty(1,0);}
+    if !profile || x.version_match!=1 {return goe_http_empty(3,0);}
+    if (x.error_known==1 && x.error!=0) || (x.car_known==1 && x.car==5) {return goe_http_empty(4,x.error);}
+    if x.car_known!=1 || x.error_known!=1 || x.allowed_known!=1 || x.car==0 || x.car==6 {return goe_http_empty(1,0);}
+    if x.requested<6 || x.requested>32 || x.allowed>x.requested || (x.adi==1 && x.allowed>16) {return goe_http_empty(5,0);}
+    return GoeHttpResult {code:0,car:x.car,allow:x.alw,allowed_amps:x.allowed,requested_amps:x.requested,adapter_16a:x.adi,reported_error:0};
+}
+fn goe_http_fixture()->GoeHttpFields {return GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:1,requested:32};}
+
+#[test]
+fn goe_http_valid(){let mut x=goe_http_fixture();let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==2 && v.allowed_amps==16 && v.reported_error==0);}
+
+#[test]
+fn goe_http_idle_report(){let mut x=goe_http_fixture();x.car=1;x.alw=0;x.allowed=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==1 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_wait(){let mut x=goe_http_fixture();x.car=3;let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==3 && v.allowed_amps==16 && v.reported_error==0);}
+
+#[test]
+fn goe_http_complete(){let mut x=goe_http_fixture();x.car=4;let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==4 && v.allowed_amps==16 && v.reported_error==0);}
+
+#[test]
+fn goe_http_identity_unverified(){let mut x=goe_http_fixture();let v=goe_http_gate(x,false,true,true);assert!(v.code==1 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_profile_unverified(){let mut x=goe_http_fixture();let v=goe_http_gate(x,true,false,true);assert!(v.code==3 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_stale(){let mut x=goe_http_fixture();let v=goe_http_gate(x,true,true,false);assert!(v.code==1 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_version_mismatch(){let mut x=goe_http_fixture();x.version_match=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==3 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_car_null(){let mut x=goe_http_fixture();x.car_known=0;x.car=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_error_null(){let mut x=goe_http_fixture();x.error_known=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_allowed_null(){let mut x=goe_http_fixture();x.allowed_known=0;x.allowed=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_initializing(){let mut x=goe_http_fixture();x.car=6;let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_unknown_state(){let mut x=goe_http_fixture();x.car=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_reported_fault(){let mut x=goe_http_fixture();x.error=16;let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allowed_amps==0 && v.reported_error==16);}
+
+#[test]
+fn goe_http_state_error(){let mut x=goe_http_fixture();x.car=5;let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_fault_with_null_car(){let mut x=goe_http_fixture();x.car_known=0;x.car=0;x.error=17;let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allowed_amps==0 && v.reported_error==17);}
+
+#[test]
+fn goe_http_future_car_enum(){let mut x=goe_http_fixture();x.car=7;let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_invalid_allow(){let mut x=goe_http_fixture();x.alw=2;let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_invalid_adapter(){let mut x=goe_http_fixture();x.adi=2;let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_invalid_shape(){let mut x=goe_http_fixture();x.shape=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_hidden_null_value(){let mut x=goe_http_fixture();x.car_known=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_bad_known_flag(){let mut x=goe_http_fixture();x.error_known=2;let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_allowed_over32(){let mut x=goe_http_fixture();x.allowed=33;let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_adapter_limit(){let mut x=goe_http_fixture();x.allowed=17;let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_requested_below6(){let mut x=goe_http_fixture();x.requested=5;let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_requested_above32(){let mut x=goe_http_fixture();x.requested=33;let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_allowed_over_requested(){let mut x=goe_http_fixture();x.requested=10;let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allowed_amps==0 && v.reported_error==0);}
+
+#[test]
+fn goe_http_nonadapter32(){let mut x=goe_http_fixture();x.adi=0;x.allowed=32;let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==2 && v.allowed_amps==32 && v.reported_error==0);}
+
+#[test]
+fn goe_http_charge_not_allowed_report(){let mut x=goe_http_fixture();x.alw=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==2 && v.allowed_amps==16 && v.reported_error==0);}
