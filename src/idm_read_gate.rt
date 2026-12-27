@@ -1,0 +1,103 @@
+#![targets("x86_64-linux")]
+// Synthetic conditional IDM field binding only. Document label 4122 is NOT an assumed PDU address.
+// All expected IDs/field metadata originate from an independently verified profile, which is not yet available.
+// No I/O, no writes, no automatic address/unit/word order discovery.
+#[derive(Copy, Clone)]
+pub struct IdmReadAdmission {pub status:u32,pub frame:[u8;12]}
+fn idm_read_denied(status:u32)->IdmReadAdmission {return IdmReadAdmission {status,frame:[0;12]};}
+pub fn idm_read_gate(profile:u64,observed_profile:u64,device:u64,observed_device:u64,firmware:u64,observed_firmware:u64,field:[u32;6],request:[u32;4],flags:[bool;6],transaction:u32)->IdmReadAdmission {
+    // field = doc label, unit, FC, PDU address, count, verified word order.
+    // flags = verified identity, address mapping, encoding, word order, fresh, explicit hold.
+    let unit=field[1];let fc=field[2];let addr=field[3];let count=field[4];let order=field[5];
+    if profile==0 || device==0 || firmware==0 || field[0]!=4122 || unit>255 || fc!=4 || addr>65534 || count!=2 || (order!=1 && order!=2) || transaction>65535 {return idm_read_denied(0);}
+    if request[0]!=unit || request[1]!=fc || request[2]!=addr || request[3]!=count {return idm_read_denied(0);}
+    if profile!=observed_profile || device!=observed_device || firmware!=observed_firmware || !flags[0] || !flags[1] || !flags[2] || !flags[3] || !flags[4] || flags[5] {return idm_read_denied(1);}
+    return IdmReadAdmission {status:2,frame:[(transaction/256) as u8,(transaction%256) as u8,0,0,0,6,unit as u8,4,(addr/256) as u8,(addr%256) as u8,0,2]};
+}
+#[test]
+fn idm_gate_nominal(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==2 && r.frame[0]==18 && r.frame[1]==52 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==6 && r.frame[6]==255 && r.frame[7]==4 && r.frame[8]==0 && r.frame[9]==123 && r.frame[10]==0 && r.frame[11]==2);}
+
+#[test]
+fn idm_gate_unit_zero_address_zero(){let r=idm_read_gate(1,1,2,2,3,3,[4122,0,4,0,2,2],[0,4,0,2],[true,true,true,true,true,false],0);assert!(r.status==2 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==6 && r.frame[6]==0 && r.frame[7]==4 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==2);}
+
+#[test]
+fn idm_gate_last_pair(){let r=idm_read_gate(1,1,2,2,3,3,[4122,1,4,65534,2,1],[1,4,65534,2],[true,true,true,true,true,false],65535);assert!(r.status==2 && r.frame[0]==255 && r.frame[1]==255 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==6 && r.frame[6]==1 && r.frame[7]==4 && r.frame[8]==255 && r.frame[9]==254 && r.frame[10]==0 && r.frame[11]==2);}
+
+#[test]
+fn idm_gate_profile0(){let r=idm_read_gate(0,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_device0(){let r=idm_read_gate(1,1,0,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_firmware0(){let r=idm_read_gate(1,1,2,2,0,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_wrong_label(){let r=idm_read_gate(1,1,2,2,3,3,[4123,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_unit_over(){let r=idm_read_gate(1,1,2,2,3,3,[4122,256,4,123,2,1],[256,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_fc3(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,3,123,2,1],[255,3,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_fc6(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,6,123,2,1],[255,6,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_addr_over(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,65535,2,1],[255,4,65535,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_count1(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,1,1],[255,4,123,1],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_order0(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,0],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_order3(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,3],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_tx_over(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],65536);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_wrong_request_unit(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[1,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_wrong_request_fc(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,3,123,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_wrong_request_addr(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,124,2],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_wrong_request_count(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,1],[true,true,true,true,true,false],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_shape_before_auth(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,5,123,2],[false,false,false,false,false,true],4660);assert!(r.status==0 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_profile_mismatch(){let r=idm_read_gate(1,2,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_device_mismatch(){let r=idm_read_gate(1,1,2,3,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_firmware_mismatch(){let r=idm_read_gate(1,1,2,2,3,4,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_identity_unverified(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[false,true,true,true,true,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_address_unverified(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,false,true,true,true,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_encoding_unverified(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,false,true,true,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_word_order_unverified(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,false,true,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_stale(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,false,false],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
+#[test]
+fn idm_gate_hold(){let r=idm_read_gate(1,1,2,2,3,3,[4122,255,4,123,2,1],[255,4,123,2],[true,true,true,true,true,true],4660);assert!(r.status==1 && r.frame[0]==0 && r.frame[1]==0 && r.frame[2]==0 && r.frame[3]==0 && r.frame[4]==0 && r.frame[5]==0 && r.frame[6]==0 && r.frame[7]==0 && r.frame[8]==0 && r.frame[9]==0 && r.frame[10]==0 && r.frame[11]==0);}
+
