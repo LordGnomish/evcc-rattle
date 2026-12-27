@@ -266,3 +266,15 @@ rattle_binary(
     srcs = ["src/idm_main.rt"],
     deps = [":idm_power", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "heat_intent",
+    root = "src/heat_intent.rt",
+    srcs = ["src/heat_intent.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "heat_intent_test",
+    size = "small",
+    crate = ":heat_intent",
+)
