@@ -318,7 +318,7 @@ fn synthetic_mixed() -> HorizonInput {
         } else {
             900
         };
-        let end = cursor + duration;
+        let Some(end)=cursor.checked_add(duration) else {result.n=0;return result;};
         result.slots[i].start = cursor;
         result.slots[i].end = end;
         result.slots[i].duration = duration;
