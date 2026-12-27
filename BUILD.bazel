@@ -423,3 +423,15 @@ rattle_test(
     size = "small",
     crate = ":site_balance",
 )
+
+rattle_library(
+    name = "historical_cost",
+    root = "src/historical_cost.rt",
+    srcs = ["src/historical_cost.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "historical_cost_test",
+    size = "small",
+    crate = ":historical_cost",
+)

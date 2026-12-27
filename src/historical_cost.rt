@@ -1,0 +1,418 @@
+#![targets("x86_64-linux")]
+
+const MAX_ENERGY_WH: i64 = 100000000;
+const MAX_PRICE_MICRO_EUR_PER_KWH: i64 = 10000000;
+
+#[derive(Copy, Clone)]
+pub struct SettlementInput {
+    pub interval_verified: bool,
+    pub topology_verified: bool,
+    pub price_provenance_verified: bool,
+    pub source_verified: bool,
+
+    // Both intervals are half-open: [start, end).
+    pub meter_start: u64,
+    pub meter_end: u64,
+    pub price_start: u64,
+    pub price_end: u64,
+    pub captured_at: u64,
+    pub now: u64,
+
+    pub import_energy_present: bool,
+    pub import_energy_wh: i64,
+    pub export_energy_present: bool,
+    pub export_energy_wh: i64,
+
+    pub import_price_present: bool,
+    pub import_price_micro_eur_kwh: i64,
+    pub export_price_present: bool,
+    pub export_price_micro_eur_kwh: i64,
+}
+
+#[derive(Copy, Clone)]
+pub struct Settlement {
+    pub valid: bool,
+    pub import_known: bool,
+    pub import_nano_eur: i64,
+    pub export_known: bool,
+    pub export_nano_eur: i64,
+    pub net_known: bool,
+    pub net_nano_eur: i64,
+}
+
+#[derive(Copy, Clone)]
+struct ComponentSettlement {
+    known: bool,
+    nano_eur: i64,
+}
+
+fn denied() -> Settlement {
+    Settlement {
+        valid: false,
+        import_known: false,
+        import_nano_eur: 0,
+        export_known: false,
+        export_nano_eur: 0,
+        net_known: false,
+        net_nano_eur: 0,
+    }
+}
+
+fn unknown_component() -> ComponentSettlement {
+    ComponentSettlement {
+        known: false,
+        nano_eur: 0,
+    }
+}
+
+fn known_component(nano_eur: i64) -> ComponentSettlement {
+    ComponentSettlement {
+        known: true,
+        nano_eur,
+    }
+}
+
+fn energy_valid(present: bool, energy_wh: i64) -> bool {
+    (!present && energy_wh == 0) || (present && energy_wh >= 0 && energy_wh <= MAX_ENERGY_WH)
+}
+
+fn price_valid(present: bool, price_micro_eur_kwh: i64) -> bool {
+    (!present && price_micro_eur_kwh == 0)
+        || (present && price_micro_eur_kwh >= -MAX_PRICE_MICRO_EUR_PER_KWH
+            && price_micro_eur_kwh <= MAX_PRICE_MICRO_EUR_PER_KWH)
+}
+
+fn settle_component(
+    energy_present: bool,
+    energy_wh: i64,
+    price_present: bool,
+    price_micro_eur_kwh: i64,
+) -> ComponentSettlement {
+    if !energy_present {
+        return unknown_component();
+    }
+
+    if energy_wh == 0 {
+        return known_component(0);
+    }
+
+    if !price_present {
+        return unknown_component();
+    }
+
+    // Wh * microEUR/kWh = nanoEUR.
+    let Some(value) = energy_wh.checked_mul(price_micro_eur_kwh) else {
+        return unknown_component();
+    };
+
+    known_component(value)
+}
+
+pub fn settle(input: SettlementInput) -> Settlement {
+    if !input.interval_verified
+        || !input.topology_verified
+        || !input.price_provenance_verified
+        || !input.source_verified
+    {
+        return denied();
+    }
+
+    if input.meter_start == 0 || input.meter_start >= input.meter_end
+        || input.price_start != input.meter_start
+        || input.price_end != input.meter_end
+        || input.meter_end > input.now
+        || input.captured_at < input.meter_end
+        || input.captured_at > input.now
+    {
+        return denied();
+    }
+
+    if !energy_valid(input.import_energy_present, input.import_energy_wh)
+        || !energy_valid(input.export_energy_present, input.export_energy_wh)
+        || !price_valid(
+            input.import_price_present,
+            input.import_price_micro_eur_kwh,
+        )
+        || !price_valid(
+            input.export_price_present,
+            input.export_price_micro_eur_kwh,
+        )
+    {
+        return denied();
+    }
+
+    let import = settle_component(
+        input.import_energy_present,
+        input.import_energy_wh,
+        input.import_price_present,
+        input.import_price_micro_eur_kwh,
+    );
+    let export = settle_component(
+        input.export_energy_present,
+        input.export_energy_wh,
+        input.export_price_present,
+        input.export_price_micro_eur_kwh,
+    );
+
+    if import.known && export.known {
+        let Some(net) = import.nano_eur.checked_sub(export.nano_eur) else {
+            return denied();
+        };
+
+        Settlement {
+            valid: true,
+            import_known: true,
+            import_nano_eur: import.nano_eur,
+            export_known: true,
+            export_nano_eur: export.nano_eur,
+            net_known: true,
+            net_nano_eur: net,
+        }
+    } else {
+        Settlement {
+            valid: true,
+            import_known: import.known,
+            import_nano_eur: import.nano_eur,
+            export_known: export.known,
+            export_nano_eur: export.nano_eur,
+            net_known: false,
+            net_nano_eur: 0,
+        }
+    }
+}
+
+fn valid_input() -> SettlementInput {
+    SettlementInput {
+        interval_verified: true,
+        topology_verified: true,
+        price_provenance_verified: true,
+        source_verified: true,
+        meter_start: 1000,
+        meter_end: 1600,
+        price_start: 1000,
+        price_end: 1600,
+        captured_at: 1600,
+        now: 1600,
+        import_energy_present: true,
+        import_energy_wh: 2000,
+        export_energy_present: true,
+        export_energy_wh: 1000,
+        import_price_present: true,
+        import_price_micro_eur_kwh: 250000,
+        export_price_present: true,
+        export_price_micro_eur_kwh: 100000,
+    }
+}
+
+fn assert_settlement(
+    actual: Settlement,
+    import_known: bool,
+    import_nano_eur: i64,
+    export_known: bool,
+    export_nano_eur: i64,
+    net_known: bool,
+    net_nano_eur: i64,
+) {
+    assert!(actual.import_known == import_known);
+    assert!(actual.import_nano_eur == import_nano_eur);
+    assert!(actual.export_known == export_known);
+    assert!(actual.export_nano_eur == export_nano_eur);
+    assert!(actual.net_known == net_known);
+    assert!(actual.net_nano_eur == net_nano_eur);
+}
+
+fn assert_canonical_unknown(actual: Settlement) {
+    assert!(!actual.valid);
+    assert_settlement(actual, false, 0, false, 0, false, 0);
+}
+
+#[test]
+fn settles_known_components_and_net() {
+    let actual = settle(valid_input());
+    assert!(actual.valid);
+    assert_settlement(
+        actual,
+        true,
+        500000000,
+        true,
+        100000000,
+        true,
+        400000000,
+    );
+}
+
+#[test]
+fn settles_negative_export_tariff() {
+    let mut input = valid_input();
+    input.import_energy_wh = 1000;
+    input.import_price_micro_eur_kwh = 200000;
+    input.export_energy_wh = 2000;
+    input.export_price_micro_eur_kwh = -50000;
+
+    let actual = settle(input);
+    assert_settlement(
+        actual,
+        true,
+        200000000,
+        true,
+        -100000000,
+        true,
+        300000000,
+    );
+}
+
+#[test]
+fn rejects_negative_export_energy() {
+    let mut input = valid_input();
+    input.export_energy_wh = -1;
+    assert_canonical_unknown(settle(input));
+}
+
+#[test]
+fn zero_energy_is_known_zero_without_prices() {
+    let mut input = valid_input();
+    input.import_energy_wh = 0;
+    input.export_energy_wh = 0;
+    input.import_price_present = false;
+    input.export_price_present = false;
+    input.import_price_micro_eur_kwh = 0;
+    input.export_price_micro_eur_kwh = 0;
+
+    assert_settlement(settle(input), true, 0, true, 0, true, 0);
+}
+
+#[test]
+fn nonzero_energy_with_missing_price_is_unknown() {
+    let mut input = valid_input();
+    input.export_price_present = false;
+    input.export_price_micro_eur_kwh = 0;
+
+    assert_settlement(
+        settle(input),
+        true,
+        500000000,
+        false,
+        0,
+        false,
+        0,
+    );
+}
+
+#[test]
+fn missing_energy_component_makes_net_unknown() {
+    let mut input = valid_input();
+    input.import_energy_present = false;
+    input.import_energy_wh = 0;
+
+    assert_settlement(
+        settle(input),
+        false,
+        0,
+        true,
+        100000000,
+        false,
+        0,
+    );
+}
+
+#[test]
+fn rejects_inexact_price_interval_alignment() {
+    let mut input = valid_input();
+    input.price_end = 1601;
+    assert_canonical_unknown(settle(input));
+}
+
+#[test]
+fn rejects_future_interval() {
+    let mut input = valid_input();
+    input.meter_end = 1700;
+    input.price_end = 1700;
+    input.captured_at = 1700;
+    assert_canonical_unknown(settle(input));
+}
+
+#[test]
+fn rejects_unverified_source() {
+    let mut input = valid_input();
+    input.source_verified = false;
+    assert_canonical_unknown(settle(input));
+}
+
+#[test]
+fn rejects_capture_before_interval_completion() {
+    let mut input = valid_input();
+    input.captured_at = 1599;
+    assert_canonical_unknown(settle(input));
+}
+
+#[test]
+fn requires_all_provenance_flags() {
+    let mut input = valid_input();
+    input.interval_verified = false;
+    assert_canonical_unknown(settle(input));
+
+    input = valid_input();
+    input.topology_verified = false;
+    assert_canonical_unknown(settle(input));
+
+    input = valid_input();
+    input.price_provenance_verified = false;
+    assert_canonical_unknown(settle(input));
+}
+
+#[test]
+fn enforces_energy_and_price_bounds() {
+    let mut input = valid_input();
+    input.import_energy_wh = 100000000;
+    input.import_price_micro_eur_kwh = 10000000;
+    input.export_energy_wh = 0;
+    input.export_price_present = false;
+    input.export_price_micro_eur_kwh = 0;
+    assert_settlement(
+        settle(input),
+        true,
+        1000000000000000,
+        true,
+        0,
+        true,
+        1000000000000000,
+    );
+
+    input = valid_input();
+    input.import_energy_wh = 100000001;
+    assert_canonical_unknown(settle(input));
+
+    input = valid_input();
+    input.import_price_micro_eur_kwh = 10000001;
+    assert_canonical_unknown(settle(input));
+
+    input = valid_input();
+    input.export_price_micro_eur_kwh = -10000001;
+    assert_canonical_unknown(settle(input));
+}
+
+
+#[test]
+fn negative_import_tariff() {
+    let mut x=valid_input();
+    x.import_energy_wh=1000; x.import_price_micro_eur_kwh=-200000;
+    x.export_energy_wh=0; x.export_price_present=false; x.export_price_micro_eur_kwh=0;
+    let a=settle(x); assert!(a.valid); assert_settlement(a,true,-200000000,true,0,true,-200000000);
+}
+#[test]
+fn dirty_missing_components_denied() {
+    let mut x=valid_input();x.import_energy_present=false;
+    assert_canonical_unknown(settle(x));
+    x=valid_input();x.export_price_present=false;
+    assert_canonical_unknown(settle(x));
+}
+#[test]
+fn zero_or_inverted_interval_denied() {
+    let mut x=valid_input();x.meter_start=0;x.price_start=0;assert_canonical_unknown(settle(x));
+    x=valid_input(); x.meter_end=999;x.price_end=999;assert_canonical_unknown(settle(x));
+}
+#[test]
+fn valid_but_unknown_is_not_invalid() {
+    let mut x=valid_input(); x.export_price_present=false;x.export_price_micro_eur_kwh=0;
+    let a=settle(x);assert!(a.valid);assert!(!a.net_known);assert!(a.net_nano_eur==0);
+}
