@@ -68,7 +68,13 @@ cases=[
  ("duplicate_length",response(extras=b"Content-Length: "+str(len(BODY)).encode()+b"\r\n"),6,False),
  ("gzip",response(extras=b"Content-Encoding: gzip\r\n"),6,False),
  ("close_delimited",response().replace(b"Content-Length: "+str(len(BODY)).encode()+b"\r\n",b""),6,False),
- ("slow_headers",response(),6,False,.35),("slow_drip",response(),6,False,0,True)]
+ ("slow_headers",response(),6,False,.35),("slow_drip",response(),6,False,0,True),
+ ("status_2000_prefix",response(status=b"2000 OK"),6,False),
+ ("duplicate_content_length_mixed_case",response(extras=b"content-length: "+str(len(BODY)).encode()+b"\r\n"),6,False),
+ ("json_trailing_junk",response(BODY+b"!"),2,True),
+ ("json_duplicate_key_conflicting_values",response(BODY[:-1]+b',"err":1}'),2,True),
+ ("chunk_trailer_forbidden",chunk(tail=b"0\r\nx-trailer: 1\r\n\r\n"),6,False),
+]
 for case in cases: run(*case)
 p=subprocess.run([BIN],capture_output=True,timeout=2)
 assert p.returncode==0 and json.loads(p.stdout)["code"]==6
