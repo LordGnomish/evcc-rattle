@@ -37,7 +37,7 @@ static int exact_string(json_t *v,const char *wanted){
 static int valid_id(json_t *id){
     return json_is_integer(id)||(json_is_string(id)&&json_string_length(id)>0&&json_string_length(id)<=128);
 }
-static const char *tools_json="{\"tools\":[{\"name\":\"hems_slot_preview\",\"description\":\"Read-only preview of synthetic whole-slot energy policy; no device commands\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"scenario\":{\"type\":\"string\",\"enum\":[\"nominal\",\"island\",\"stale\",\"over_budget\",\"wrong_lease\",\"cutover\"]}},\"required\":[\"scenario\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]}";
+static const char *tools_json="{\"tools\":[{\"name\":\"hems_slot_preview\",\"description\":\"Read-only preview of synthetic whole-slot energy policy; no device commands\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"scenario\":{\"type\":\"string\",\"enum\":[\"nominal\",\"island\",\"stale\",\"over_budget\",\"wrong_lease\",\"cutover\",\"ev_nominal\",\"ev_wrong_pair\",\"ev_no_meter\",\"ev_stale\",\"ev_limit\",\"ev_island\",\"ev_unsafe_phase\",\"ev_over_budget\"]}},\"required\":[\"scenario\"],\"additionalProperties\":false},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]}";
 static int modern(json_t *params){
     json_t *m=json_object_get(params,"_meta");
     return json_is_object(m)&&exact_string(json_object_get(m,"io.modelcontextprotocol/protocolVersion"),"2026-07-28")&&json_is_object(json_object_get(m,"io.modelcontextprotocol/clientCapabilities"));
@@ -52,6 +52,14 @@ static int decode_args(json_t *params,HemsMcpRequest *r){
     else if(exact_string(v,"over_budget"))r->scenario=4;
     else if(exact_string(v,"wrong_lease"))r->scenario=5;
     else if(exact_string(v,"cutover"))r->scenario=6;
+    else if(exact_string(v,"ev_nominal"))r->scenario=10;
+    else if(exact_string(v,"ev_wrong_pair"))r->scenario=11;
+    else if(exact_string(v,"ev_no_meter"))r->scenario=12;
+    else if(exact_string(v,"ev_stale"))r->scenario=13;
+    else if(exact_string(v,"ev_limit"))r->scenario=14;
+    else if(exact_string(v,"ev_island"))r->scenario=15;
+    else if(exact_string(v,"ev_unsafe_phase"))r->scenario=16;
+    else if(exact_string(v,"ev_over_budget"))r->scenario=17;
     else return 0;
     return 1;
 }

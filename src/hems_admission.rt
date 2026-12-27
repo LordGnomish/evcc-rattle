@@ -694,6 +694,7 @@ fn hems_bound_all_bindings_exact(){let s=hems_scope_fixture();let c=test_hems();
 
 // Synthetic MCP fixture only, not a live input source. Actual bound whole-slot policy is invoked.
 pub fn hems_synthetic_preview(scenario:u8)->HemsBoundVerdict {
+    if scenario>=10 && scenario<=17 {return ev_bridge_preview(scenario);}
     let mut s=hems_scope_fixture();let mut c=test_hems();let r=hems_adjust_loads();let a=hems_scope_rows();let mut m=[hems_mirror(a[0]),hems_mirror(a[1]),hems_mirror(a[2])];
     if scenario==1 {} else if scenario==2 {c.island=true;} else if scenario==3 {m[0].captured=900;} else if scenario==4 {c.limit_ma[0]=4999;} else if scenario==5 {m[0].current_fence=8;} else if scenario==6 {s.cutover_clear=false;} else {return hems_bound_empty(3);}
     return hems_bound(s,c,r,a,m);
@@ -1789,4 +1790,71 @@ fn ev_bridge_actual_hems_bad_lease() {
     c.single_writer=false;
     let v=ev_adapter_to_slot(s,c,r,a,m,e,g,t);
     assert!(v.decision.status==5 && v.decision.expires==0 && v.decision.total_w==0 && v.decision.total_wh==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0 && v.digest[0]==0);
+}
+
+// MCP exposes only enumerated synthetic EV integration cases. No caller-supplied
+// identity, trust flags, live telemetry, plan, or command channel.
+fn ev_bridge_preview(scenario:u8)->HemsBoundVerdict {
+    let s=hems_scope_fixture();
+    let mut c=test_hems();
+    let mut r=hems_adjust_loads();
+    let mut a=hems_scope_rows();
+    r[0]=absent_load();
+    r[2]=absent_load();
+    a[0]=hems_zero_row();
+    a[2]=hems_zero_row();
+    let m=[hems_mirror_empty(),hems_mirror(a[1]),hems_mirror_empty()];
+    let mut e=ev_bridge_binding();
+    let g=ev_bridge_goe();
+    let mut t=ev_bridge_tesla();
+    if scenario==10 {} else if scenario==11 {e.observed_pair=78;} else if scenario==12 {e.meter_verified=false;} else if scenario==13 {t.captured=985000;} else if scenario==14 {t.soc=8000;} else if scenario==15 {c.island=true;} else if scenario==16 {e.meter_ma=[1,3000,0];} else if scenario==17 {c.limit_w=2000;} else {return hems_bound_empty(3);}
+    return ev_adapter_to_slot(s,c,r,a,m,e,g,t);
+}
+
+#[test]
+fn hems_mcp_ev_nominal() {
+    let v=hems_synthetic_preview(10);
+    assert!(v.decision.status==1 && v.decision.total_w==2500 && v.decision.total_wh==2100 && v.decision.phase_ma[1]==6000 && v.decision.expires==1090 && v.generation==3 && v.bindings[1]==32 && v.fences[1]==7);
+}
+
+#[test]
+fn hems_mcp_ev_wrong_pair() {
+    let v=hems_synthetic_preview(11);
+    assert!(v.decision.status==21 && v.decision.expires==0 && v.decision.total_w==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0);
+}
+
+#[test]
+fn hems_mcp_ev_no_meter() {
+    let v=hems_synthetic_preview(12);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0);
+}
+
+#[test]
+fn hems_mcp_ev_stale() {
+    let v=hems_synthetic_preview(13);
+    assert!(v.decision.status==23 && v.decision.expires==0 && v.decision.total_w==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0);
+}
+
+#[test]
+fn hems_mcp_ev_limit() {
+    let v=hems_synthetic_preview(14);
+    assert!(v.decision.status==22 && v.decision.expires==0 && v.decision.total_w==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0);
+}
+
+#[test]
+fn hems_mcp_ev_island() {
+    let v=hems_synthetic_preview(15);
+    assert!(v.decision.status==2 && v.decision.expires==0 && v.decision.total_w==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0);
+}
+
+#[test]
+fn hems_mcp_ev_unsafe_phase() {
+    let v=hems_synthetic_preview(16);
+    assert!(v.decision.status==24 && v.decision.expires==0 && v.decision.total_w==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0);
+}
+
+#[test]
+fn hems_mcp_ev_over_budget() {
+    let v=hems_synthetic_preview(17);
+    assert!(v.decision.status==9 && v.decision.expires==0 && v.decision.total_w==0 && v.generation==0 && v.bindings[1]==0 && v.fences[1]==0);
 }
