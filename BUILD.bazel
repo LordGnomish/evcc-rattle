@@ -447,3 +447,6 @@ rattle_binary(
     tags = ["manual"],
     deps = [":goe_http", "@rattle//library/std"],
 )
+
+# Synthetic read-only charging client test. No physical service or command.
+rattle_binary(name="charging_client_fixture",root="src/charging_client_main.rt",srcs=["src/charging_client_main.rt"],deps=[":goe_http",":tesla_bound","@rattle//library/std"])

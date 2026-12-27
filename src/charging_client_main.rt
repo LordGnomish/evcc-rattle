@@ -1,0 +1,67 @@
+#![targets("x86_64-linux")]
+use goe_http::{GoeHttpFields,goe_http_gate};
+use tesla_bound::{TeslaBoundInput,tesla_bound_read};
+/// Pure synthetic projection only, no commands or admission. Reported limits never actual amperage.
+#[unconfined]
+fn main()->u8 {
+    let mut args=std::env::args(); let _=args.next();
+    let Some(raw)=args.next() else { return 2; };
+    let Ok(n)=raw.parse::<u32>() else { return 2; };
+    if format!("{n}").as_str()!=raw.as_str() || n>8 || args.next().is_some() { return 2; }
+    let mut g=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:1,requested:32};
+    let mut t=TeslaBoundInput {expected_source:42,expected_vehicle:7,expected_binding:3,expected_scope:8,expected_profile:1,expected_clock:10,expected_kind:1,source:42,vehicle:7,binding:3,scope:8,profile:1,clock:10,kind:1,seq:22,prior_seq:21,now:1100,captured:1000,received:1050,ttl:1000,identity_verified:true,capture_attested:true,unique_claims:true,soc_known:true,soc:8000,total_known:true,total:9000,limit_known:true,limit:8000,reserve:2000};
+    if n==1 {g.car=1;g.allowed=0;g.alw=0;}
+    if n==3 {t.soc=0;}
+    if n==4 || n==8 {t.soc_known=false;t.soc=0;}
+    if n==5 {t.now=2000;}
+    if n==6 {t.source=43;}
+    if n==7 {g.error=16;t.soc=1500;}
+    let gv=goe_http_gate(g,n!=2&&n!=8,true,true);
+    let tv=tesla_bound_read(t);
+    if n==0 {
+        if !(gv.code==0 && tv.code==1 && gv.allowed_amps==16 && gv.car==2 && gv.allow==1 && gv.reported_error==0 && tv.soc==8000 && tv.reserve_deficit==0) {return 3;}
+        println!("{{\"case\":0,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":0,\"availability\":\"reported\",\"allowed_amps\":16,\"car\":2,\"allow\":1}},\"tesla\":{{\"code\":1,\"availability\":\"reported\",\"usable_soc_bp\":8000,\"reserve_deficit_bp\":0}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==1 {
+        if !(gv.code==0 && tv.code==1 && gv.allowed_amps==0 && gv.car==1 && gv.allow==0 && gv.reported_error==0 && tv.soc==8000 && tv.reserve_deficit==0) {return 3;}
+        println!("{{\"case\":1,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":0,\"availability\":\"reported\",\"allowed_amps\":0,\"car\":1,\"allow\":0}},\"tesla\":{{\"code\":1,\"availability\":\"reported\",\"usable_soc_bp\":8000,\"reserve_deficit_bp\":0}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==2 {
+        if !(gv.code==1 && tv.code==1 && gv.allowed_amps==0 && gv.car==0 && gv.allow==0 && gv.reported_error==0 && tv.soc==8000 && tv.reserve_deficit==0) {return 3;}
+        println!("{{\"case\":2,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":1,\"availability\":\"missing\"}},\"tesla\":{{\"code\":1,\"availability\":\"reported\",\"usable_soc_bp\":8000,\"reserve_deficit_bp\":0}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==3 {
+        if !(gv.code==0 && tv.code==1 && gv.allowed_amps==16 && gv.car==2 && gv.allow==1 && gv.reported_error==0 && tv.soc==0 && tv.reserve_deficit==2000) {return 3;}
+        println!("{{\"case\":3,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":0,\"availability\":\"reported\",\"allowed_amps\":16,\"car\":2,\"allow\":1}},\"tesla\":{{\"code\":1,\"availability\":\"reported\",\"usable_soc_bp\":0,\"reserve_deficit_bp\":2000}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==4 {
+        if !(gv.code==0 && tv.code==5 && gv.allowed_amps==16 && gv.car==2 && gv.allow==1 && gv.reported_error==0 && tv.soc==0 && tv.reserve_deficit==0) {return 3;}
+        println!("{{\"case\":4,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":0,\"availability\":\"reported\",\"allowed_amps\":16,\"car\":2,\"allow\":1}},\"tesla\":{{\"code\":5,\"availability\":\"missing\"}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==5 {
+        if !(gv.code==0 && tv.code==4 && gv.allowed_amps==16 && gv.car==2 && gv.allow==1 && gv.reported_error==0 && tv.soc==0 && tv.reserve_deficit==0) {return 3;}
+        println!("{{\"case\":5,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":0,\"availability\":\"reported\",\"allowed_amps\":16,\"car\":2,\"allow\":1}},\"tesla\":{{\"code\":4,\"availability\":\"missing\"}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==6 {
+        if !(gv.code==0 && tv.code==3 && gv.allowed_amps==16 && gv.car==2 && gv.allow==1 && gv.reported_error==0 && tv.soc==0 && tv.reserve_deficit==0) {return 3;}
+        println!("{{\"case\":6,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":0,\"availability\":\"reported\",\"allowed_amps\":16,\"car\":2,\"allow\":1}},\"tesla\":{{\"code\":3,\"availability\":\"missing\"}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==7 {
+        if !(gv.code==4 && tv.code==1 && gv.allowed_amps==0 && gv.car==0 && gv.allow==0 && gv.reported_error==16 && tv.soc==1500 && tv.reserve_deficit==500) {return 3;}
+        println!("{{\"case\":7,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":4,\"availability\":\"missing\",\"reported_error\":16}},\"tesla\":{{\"code\":1,\"availability\":\"reported\",\"usable_soc_bp\":1500,\"reserve_deficit_bp\":500}},\"commands\":[]}}");
+        return 0;
+    }
+    if n==8 {
+        if !(gv.code==1 && tv.code==5 && gv.allowed_amps==0 && gv.car==0 && gv.allow==0 && gv.reported_error==0 && tv.soc==0 && tv.reserve_deficit==0) {return 3;}
+        println!("{{\"case\":8,\"mode\":\"synthetic_charging_read_only\",\"read_only\":true,\"write_policy\":\"deny_all\",\"goe\":{{\"code\":1,\"availability\":\"missing\"}},\"tesla\":{{\"code\":5,\"availability\":\"missing\"}},\"commands\":[]}}");
+        return 0;
+    }
+    return 2;
+}
