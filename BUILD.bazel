@@ -296,7 +296,7 @@ rattle_test(
 cc_library(
     name = "hems_mcp_transport",
     srcs = ["research/hems_mcp/transport.c"],
-    hdrs = glob(["research/hems_mcp/jansson-headers/*.h"]),
+    hdrs = glob(["research/hems_mcp/jansson-headers/*.h"], allow_empty = True),
     includes = ["research/hems_mcp/jansson-headers"],
     linkopts = ["-l:libjansson.so.4"],
     tags = ["manual"],
