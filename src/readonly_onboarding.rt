@@ -1,0 +1,1103 @@
+#![targets("x86_64-linux")]
+use sunspec_meter_role::Admission;
+use idm_session::Sample;
+use idm_session::new_session;
+/// Synthetic downstream display fixture; no wire decoding, actual identity or control.
+/// Identity tuple: source,device,profile,firmware,generation,clock_domain.
+#[derive(Copy, Clone)]
+pub struct Envelope {
+    pub expected:[u64;6],pub observed:[u64;6],pub online:bool,pub commissioned:bool,pub capture_attested:bool,
+    pub now:u64,pub capture:u64,pub seen:u64,pub expiry:u64,pub max_age:u64,
+    pub seq:u64,pub cursor_present:bool,pub cursor:u64,pub expected_role:u64,pub direction_attested:bool,
+}
+#[derive(Copy, Clone)]
+pub struct Display {
+    pub status:u32,pub present:bool,pub role:u64,pub negative:bool,pub magnitude:u64,pub exponent_bias:u64,
+    pub grid_present:bool,pub grid_import:u64,pub grid_export:u64,pub interval_present:bool,pub lo_w:u32,pub hi_w:u32,
+    pub sequence:u64,pub capture_lower_ms:u64,pub observed_ms:u64,pub trusted:bool,pub actionable:bool,
+}
+fn denied(status:u32)->Display {
+    return Display {status,present:false,role:0,negative:false,magnitude:0,exponent_bias:0,grid_present:false,
+        grid_import:0,grid_export:0,interval_present:false,lo_w:0,hi_w:0,sequence:0,capture_lower_ms:0,observed_ms:0,trusted:false,actionable:false};
+}
+fn identity(e:Envelope)->u32 {
+    if !e.online {return 7;}
+    if !e.commissioned || !e.capture_attested {return 0;}
+    let mut i=0usize;
+    while i<6 {
+        if e.expected[i]==0 || e.expected[i]!=e.observed[i] {return 0;}
+        i=i+1;
+    }
+    return 6;
+}
+fn freshness(e:Envelope)->u32 {
+    if e.capture>e.seen || e.seen>e.now || e.max_age==0 || e.seq==0 {return 4;}
+    let Some(age)=e.now.checked_sub(e.capture) else {return 4;};
+    if e.now>=e.expiry || age>=e.max_age {return 2;}
+    if e.cursor_present && e.seq<=e.cursor {return 5;}
+    return 6;
+}
+fn sma(a:Admission,e:Envelope)->Display {
+    let gate=identity(e);
+    if gate!=6 {return denied(gate);}
+    if a.status!=6 {if a.status<6 {return denied(a.status);} return denied(4);}
+    let fresh=freshness(e);
+    if fresh!=6 {return denied(fresh);}
+    if e.expected_role<1 || e.expected_role>3 || a.role!=e.expected_role {return denied(1);}
+    if a.sequence!=e.seq || a.exponent_bias>20 {return denied(4);}
+    if a.negative && a.magnitude==0 {return denied(4);}
+    if a.role==1 {
+        if !e.direction_attested {return denied(0);}
+        if !a.grid_present || (a.negative && (a.grid_import!=0 || a.grid_export!=a.magnitude))
+           || (!a.negative && (a.grid_export!=0 || a.grid_import!=a.magnitude)) {return denied(4);}
+    } else {
+        if a.grid_present || a.grid_import!=0 || a.grid_export!=0 || (a.role==3 && a.negative) {return denied(4);}
+    }
+    return Display {status:6,present:true,role:a.role,negative:a.negative,magnitude:a.magnitude,exponent_bias:a.exponent_bias,
+        grid_present:a.grid_present,grid_import:a.grid_import,grid_export:a.grid_export,interval_present:false,lo_w:0,hi_w:0,
+        sequence:e.seq,capture_lower_ms:e.capture,observed_ms:e.seen,trusted:false,actionable:false};
+}
+fn idm(s:Sample,e:Envelope)->Display {
+    let gate=identity(e);
+    if gate!=6 {return denied(gate);}
+    if s.trusted {return denied(4);}
+    if s.status==0 {return denied(3);}
+    if s.status==1 {return denied(8);}
+    if s.status!=2 {return denied(4);}
+    let fresh=freshness(e);
+    if fresh!=6 {return denied(fresh);}
+    if e.expected_role!=4 {return denied(1);}
+    if s.capture_lower_ms!=e.capture || s.observed_ms!=e.seen || s.lo_w>s.hi_w {return denied(4);}
+    return Display {status:6,present:true,role:4,negative:false,magnitude:0,exponent_bias:0,
+        grid_present:false,grid_import:0,grid_export:0,interval_present:true,lo_w:s.lo_w,hi_w:s.hi_w,
+        sequence:e.seq,capture_lower_ms:s.capture_lower_ms,observed_ms:s.observed_ms,trusted:false,actionable:false};
+}
+
+#[test]
+fn onboarding_sma_grid_import() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 1u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 123u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_present == true);
+    assert!(r.grid_import == 123u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_grid_export() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:true,magnitude:321u64,exponent_bias:9u64,grid_present:true,grid_import:0u64,grid_export:321u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 1u64);
+    assert!(r.negative == true);
+    assert!(r.magnitude == 321u64);
+    assert!(r.exponent_bias == 9u64);
+    assert!(r.grid_present == true);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 321u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_true_zero() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:0u64,exponent_bias:10u64,grid_present:true,grid_import:0u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 1u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_present == true);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_der_positive() {
+    let r=sma(Admission {status:6u32,role:2u64,negative:false,magnitude:42u64,exponent_bias:10u64,grid_present:false,grid_import:0u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:2u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 2u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 42u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_der_absorption_not_grid() {
+    let r=sma(Admission {status:6u32,role:2u64,negative:true,magnitude:42u64,exponent_bias:10u64,grid_present:false,grid_import:0u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:2u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 2u64);
+    assert!(r.negative == true);
+    assert!(r.magnitude == 42u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_battery_soc_zero_not_grid() {
+    let r=sma(Admission {status:6u32,role:3u64,negative:false,magnitude:0u64,exponent_bias:10u64,grid_present:false,grid_import:0u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:3u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 3u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_missing_native_not_zero() {
+    let r=sma(Admission {status:3u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 3u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_native_unverified() {
+    let r=sma(Admission {status:0u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_native_unsupported() {
+    let r=sma(Admission {status:1u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 1u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_native_stale() {
+    let r=sma(Admission {status:2u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 2u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_native_invalid() {
+    let r=sma(Admission {status:4u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_native_replayed() {
+    let r=sma(Admission {status:5u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 5u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_offline_cached_value_hidden() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:false,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 7u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_expired_profile() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:1020u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 2u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_capture_ttl_boundary() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1100u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 2u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_fresh_last_tick() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1099u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 1u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 123u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_present == true);
+    assert!(r.grid_import == 123u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_future_capture() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1030u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_wrong_source() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[9u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_wrong_firmware() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,9u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_wrong_profile_generation_clock() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,9u64,4u64,9u64,9u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_commissioning_missing() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:false,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_capture_attestation_missing() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:false,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_sequence_mismatch() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:8u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_cursor_replay() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:7u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 5u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_no_direction_attestation() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:false});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_grid_role_relabel() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:2u64,direction_attested:true});
+    assert!(r.status == 1u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_grid_split_conflict() {
+    let r=sma(Admission {status:6u32,role:1u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:1u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_inverter_claims_grid() {
+    let r=sma(Admission {status:6u32,role:2u64,negative:false,magnitude:123u64,exponent_bias:10u64,grid_present:true,grid_import:123u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:2u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_sma_negative_soc_invalid() {
+    let r=sma(Admission {status:6u32,role:3u64,negative:true,magnitude:123u64,exponent_bias:10u64,grid_present:false,grid_import:0u64,grid_export:0u64,sequence:7u64},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:3u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_interval() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 4u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == true);
+    assert!(r.lo_w == 1000u32);
+    assert!(r.hi_w == 1001u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_true_zero_interval() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:0u32,hi_w:0u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 4u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == true);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_denied_unknown_not_zero() {
+    let r=idm(Sample {state:new_session(0u64),status:0u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 3u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_partial_incomplete() {
+    let r=idm(Sample {state:new_session(0u64),status:1u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 8u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_offline_cached_interval_hidden() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:false,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 7u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_stale_original_capture_recent_seen() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1099u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1100u64,capture:1000u64,seen:1099u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 2u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_fresh_last_tick() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1099u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 6u32);
+    assert!(r.present == true);
+    assert!(r.role == 4u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == true);
+    assert!(r.lo_w == 1000u32);
+    assert!(r.hi_w == 1001u32);
+    assert!(r.sequence == 7u64);
+    assert!(r.capture_lower_ms == 1000u64);
+    assert!(r.observed_ms == 1010u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_reversed_interval() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:10u32,hi_w:9u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_capture_timestamp_mismatch() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:999u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_observed_timestamp_mismatch() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1011u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_wrong_device() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,9u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_wrong_profile() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,9u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 0u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_expired_profile() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:1020u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 2u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_replay() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:8u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 5u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_untrusted_contract_violation() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:true},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_role_relabel() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1010u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:1u64,direction_attested:true});
+    assert!(r.status == 1u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+
+#[test]
+fn onboarding_idm_future_seen() {
+    let r=idm(Sample {state:new_session(0u64),status:2u32,lo_w:1000u32,hi_w:1001u32,capture_lower_ms:1000u64,observed_ms:1010u64,trusted:false},Envelope {expected:[1u64,2u64,3u64,4u64,5u64,6u64],observed:[1u64,2u64,3u64,4u64,5u64,6u64],online:true,commissioned:true,capture_attested:true,now:1020u64,capture:1000u64,seen:1021u64,expiry:2000u64,max_age:100u64,seq:7u64,cursor_present:true,cursor:6u64,expected_role:4u64,direction_attested:true});
+    assert!(r.status == 4u32);
+    assert!(r.present == false);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_present == false);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.interval_present == false);
+    assert!(r.lo_w == 0u32);
+    assert!(r.hi_w == 0u32);
+    assert!(r.sequence == 0u64);
+    assert!(r.capture_lower_ms == 0u64);
+    assert!(r.observed_ms == 0u64);
+    assert!(r.trusted == false);
+    assert!(r.actionable == false);
+}
+#[test]
+fn onboarding_idm_actual_native_session_and_independent_offline_sma() {
+    let a=idm_session::start(idm_session::new_session(11),11,1000,4660,[1u64,1u64,2u64,2u64,3u64,3u64],
+        [4122u32,255u32,4u32,123u32,2u32,1u32],[255u32,4u32,123u32,2u32],[true,true,true,true,true,false],true);
+    assert!(a.admitted);
+    let s=idm_session::feed(a.state,11,1010,[1u64,2u64,3u64],idm_session::FeedFlags {fresh:true,end:true},
+        [18u8,52u8,0u8,0u8,0u8,7u8,255u8,4u8,4u8,63u8,128u8,0u8,0u8],13);
+    let mut e=Envelope {expected:[9u64,2u64,1u64,3u64,5u64,6u64],observed:[9u64,2u64,1u64,3u64,5u64,6u64],
+        online:true,commissioned:true,capture_attested:true,now:1020,capture:1000,seen:1010,expiry:2000,max_age:100,
+        seq:7,cursor_present:true,cursor:6,expected_role:4,direction_attested:false};
+    let r=idm(s,e);
+    assert!(r.present && r.interval_present && r.lo_w==1000 && r.hi_w==1000 && r.capture_lower_ms==1000 && !r.trusted && !r.actionable);
+    e.online=false;
+    e.expected_role=1;
+    let q=sma(Admission {status:6,role:1,negative:false,magnitude:123,exponent_bias:10,grid_present:true,grid_import:123,grid_export:0,sequence:7},e);
+    assert!(q.status==7 && !q.present && !q.grid_present && !q.actionable);
+}

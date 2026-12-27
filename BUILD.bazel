@@ -464,3 +464,7 @@ rattle_test(name="idm_session_test",size="small",crate=":idm_session")
 # Synthetic role/measurement admission only; no device I/O.
 rattle_library(name="sunspec_meter_role",root="src/sunspec_meter_role.rt",srcs=["src/sunspec_meter_role.rt"],deps=["@rattle//library/std"])
 rattle_test(name="sunspec_meter_role_test",size="small",crate=":sunspec_meter_role")
+
+# Additive synthetic read-only display fixture; no runtime reader.
+rattle_library(name="readonly_onboarding",root="src/readonly_onboarding.rt",srcs=["src/readonly_onboarding.rt"],deps=[":sunspec_meter_role",":idm_session","@rattle//library/std"])
+rattle_test(name="readonly_onboarding_test",size="small",crate=":readonly_onboarding")
