@@ -104,3 +104,159 @@ fn goe_http_nonadapter32(){let mut x=goe_http_fixture();x.adi=0;x.allowed=32;let
 
 #[test]
 fn goe_http_charge_not_allowed_report(){let mut x=goe_http_fixture();x.alw=0;let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==2 && v.allowed_amps==16 && v.reported_error==0);}
+
+#[test]
+fn oracle_happy_path_all_known(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==2 && v.allow==1 && v.allowed_amps==16 && v.requested_amps==20 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_happy_path_adapter_16a_cap_boundary(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:3,error:0,allowed:16,alw:0,adi:1,requested:32};let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==3 && v.allow==0 && v.allowed_amps==16 && v.requested_amps==32 && v.adapter_16a==1 && v.reported_error==0);}
+
+#[test]
+fn oracle_happy_path_allowed_equals_requested(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:1,error:0,allowed:6,alw:1,adi:0,requested:6};let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==1 && v.allow==1 && v.allowed_amps==6 && v.requested_amps==6 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_idle_car_1_allowed_0_requested_32_ok(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:1,error:0,allowed:0,alw:0,adi:0,requested:32};let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==1 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==32 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_4_complete_ok(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:4,error:0,allowed:10,alw:1,adi:1,requested:16};let v=goe_http_gate(x,true,true,true);assert!(v.code==0 && v.car==4 && v.allow==1 && v.allowed_amps==10 && v.requested_amps==16 && v.adapter_16a==1 && v.reported_error==0);}
+
+#[test]
+fn oracle_shape_invalid_wins_over_missing_identity(){let x=GoeHttpFields {shape:2,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,false,false,false);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_shape_invalid_and_version_mismatch_shape_wins(){let x=GoeHttpFields {shape:2,version_match:0,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_shape_invalid_and_reported_error_shape_wins(){let x=GoeHttpFields {shape:2,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:5,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_shape_invalid_and_car_unknown_shape_wins(){let x=GoeHttpFields {shape:2,version_match:1,car_known:0,error_known:1,allowed_known:1,car:0,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_version_match_flag_2_invalid(){let x=GoeHttpFields {shape:1,version_match:2,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_known_flag_2_invalid(){let x=GoeHttpFields {shape:1,version_match:1,car_known:2,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_error_known_flag_2_invalid(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:3,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_allowed_known_flag_2_invalid(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:2,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_alw_flag_2_invalid(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:2,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_adi_flag_2_invalid(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:2,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_value_without_known_flag(){let x=GoeHttpFields {shape:1,version_match:1,car_known:0,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_error_value_without_known_flag(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:0,allowed_known:1,car:2,error:3,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_allowed_value_without_known_flag(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:0,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_above_6_when_known(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:7,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_allowed_above_32_when_known(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:33,alw:1,adi:0,requested:33};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_identity_missing_beats_profile_missing(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,false,false,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_identity_missing_and_version_mismatch_identity_wins(){let x=GoeHttpFields {shape:1,version_match:0,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,false,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_fresh_false_beats_profile_missing(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,false,false);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_fresh_false_and_car_5_identity_fresh_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:5,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,false);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_identity_missing_with_error_present(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:4,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,false,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_fresh_false_with_reported_error(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:4,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,false);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_profile_missing(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,false,true);assert!(v.code==3 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_profile_missing_and_reported_error_profile_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:4,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,false,true);assert!(v.code==3 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_version_mismatch_with_profile(){let x=GoeHttpFields {shape:1,version_match:0,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==3 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_version_mismatch_beats_reported_error(){let x=GoeHttpFields {shape:1,version_match:0,car_known:1,error_known:1,allowed_known:1,car:2,error:4,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==3 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_reported_error_blocks_and_is_echoed(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:4,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==4);}
+
+#[test]
+fn oracle_car_5_blocks_with_zero_error_echo(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:5,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_5_with_error_echoes_error(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:5,error:2,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==2);}
+
+#[test]
+fn oracle_car_5_and_requested_below_6_fault_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:5,error:0,allowed:16,alw:1,adi:0,requested:3};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_error_blocks_before_bad_requested(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:1,allowed:16,alw:1,adi:0,requested:3};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==1);}
+
+#[test]
+fn oracle_reported_error_and_car_unknown_fault_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:0,error_known:1,allowed_known:1,car:0,error:4,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==4);}
+
+#[test]
+fn oracle_reported_error_and_adapter_cap_fault_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:2,allowed:17,alw:1,adi:1,requested:32};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==2);}
+
+#[test]
+fn oracle_car_unknown_blocks(){let x=GoeHttpFields {shape:1,version_match:1,car_known:0,error_known:1,allowed_known:1,car:0,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_unknown_and_requested_below_6_unknown_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:0,error_known:1,allowed_known:1,car:0,error:0,allowed:16,alw:1,adi:0,requested:3};let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_unknown_and_allowed_above_requested_unknown_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:0,error_known:1,allowed_known:1,car:0,error:0,allowed:25,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_error_unknown_blocks(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:0,allowed_known:1,car:2,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_allowed_unknown_blocks(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:0,car:2,error:0,allowed:0,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_0_unknown_blocks(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:0,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_car_6_initializing_or_unknown_blocks(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:6,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_requested_below_6(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:5,alw:1,adi:0,requested:5};let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_requested_above_32(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:32,alw:1,adi:0,requested:33};let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_allowed_above_requested(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:21,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_adapter_16a_caps_allowed_at_17(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:17,alw:1,adi:1,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==5 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_bad_shape_and_bad_requested_shape_wins(){let x=GoeHttpFields {shape:0,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:0,allowed:21,alw:1,adi:0,requested:3};let v=goe_http_gate(x,true,true,true);assert!(v.code==2 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_identity_missing_and_reported_error_identity_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:2,error:4,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,false,true,false);assert!(v.code==1 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_profile_missing_and_car_5_profile_wins(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:1,car:5,error:0,allowed:16,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,false,true);assert!(v.code==3 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==0);}
+
+#[test]
+fn oracle_error_blocks_before_allowed_unknown_check(){let x=GoeHttpFields {shape:1,version_match:1,car_known:1,error_known:1,allowed_known:0,car:2,error:3,allowed:0,alw:1,adi:0,requested:20};let v=goe_http_gate(x,true,true,true);assert!(v.code==4 && v.car==0 && v.allow==0 && v.allowed_amps==0 && v.requested_amps==0 && v.adapter_16a==0 && v.reported_error==3);}
