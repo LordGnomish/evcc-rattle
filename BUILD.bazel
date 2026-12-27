@@ -398,3 +398,16 @@ rattle_test(
     size = "small",
     crate = ":chronological_budget",
 )
+
+# Full bounded 24–48-hour synthetic reserve envelope; no actuation.
+rattle_library(
+    name = "reserve_horizon",
+    root = "src/reserve_horizon.rt",
+    srcs = ["src/reserve_horizon.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "reserve_horizon_test",
+    size = "small",
+    crate = ":reserve_horizon",
+)
