@@ -70,6 +70,48 @@ def check(c):
     assert all(type(p[k]) is int for k in ("status","soc_lower_wh","soc_upper_wh")),c["name"]
     assert type(p["phase_current_upper_ma"]) is list and all(type(i) is int for i in p["phase_current_upper_ma"]),c["name"]
     assert p==want,(c["name"],p,want)
+    return p
+
+def check_chronological():
+    # Carry ONLY the actual native output bounds into the next test invocation.
+    # This is a shadow battery-slot composition, not an EV planner or command path.
+    base=dict(mode=1,duration_s=900,fresh=True,owner_hold=False,grid_connected=True,
+        single_writer=True,energy_wh=[101,200,300],peak_w=[404,800,1200],
+        voltage_mv=[230000,230000,230000],pf_permille=[1000,1000,1000],
+        phase_limit_ma=[20000,20000,20000],background_upper_ma=[0,0,0],
+        initial_soc_lower_wh=2000,initial_soc_upper_wh=2100,reserve_wh=500,
+        capacity_wh=10000,eta_min_permille=900,eta_max_permille=950)
+    sequences=[
+        ("valid_charge_discharge",{},[{},{"mode":2}],[3,3],(1872,2039)),
+        ("reserve_breach_cannot_be_rescued",{"initial_soc_lower_wh":1000,"initial_soc_upper_wh":1050},[{"mode":2},{"mode":1}],[2],None),
+        ("mid_horizon_grid_loss",{},[{},{"grid_connected":False}],[3,1],None),
+        ("later_phase_envelope",{},[{},{"phase_limit_ma":[1000,20000,20000]}],[3,2],None),
+        ("manual_hold",{},[{},{"owner_hold":True}],[3,1],None),
+        ("stale_observation",{},[{},{"fresh":False}],[3,1],None),
+        ("writer_loss",{},[{},{"single_writer":False}],[3,1],None),
+    ]
+    calls=0
+    for name,start,slots,expected_status,expected_final in sequences:
+        state=(start.get("initial_soc_lower_wh",base["initial_soc_lower_wh"]),
+               start.get("initial_soc_upper_wh",base["initial_soc_upper_wh"]))
+        observed=[]
+        for i,slot in enumerate(slots):
+            x=copy.deepcopy(base);x.update(start);x.update(slot)
+            x.update(initial_soc_lower_wh=state[0],initial_soc_upper_wh=state[1])
+            want=oracle(x)
+            p=check(dict(name=f"{name}_{i}",input=x,expected=want))
+            assert p is not None
+            calls+=1;observed.append(p["status"])
+            if p["status"]!=3:
+                assert p==zero(p["status"]),name
+                state=None
+                break
+            state=(p["soc_lower_wh"],p["soc_upper_wh"])
+        assert observed==expected_status,(name,observed)
+        assert state==expected_final,(name,state)
+        print("PASS chronological",name)
+    assert calls==13,calls
+    print("7/7 chronological shadow plans, 13 actual native slot invocations passed")
 
 def main():
     static=json.loads(FIXTURES.read_text())["cases"]
@@ -103,6 +145,7 @@ def main():
     for a in malformed:
         r=subprocess.run(BIN+a,capture_output=True,timeout=5)
         assert r.returncode==2 and not r.stdout,(a,r)
+    check_chronological()
     print(f"physical CLI PASS static={len(static)} independent_oracle={len(dynamic)} feasible={sum(c['expected']['status']==3 for c in dynamic)} malformed={len(malformed)} total={len(static)+len(dynamic)+len(malformed)}")
 if __name__=="__main__":
     main()
