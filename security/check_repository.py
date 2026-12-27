@@ -83,13 +83,28 @@ def inventory(root: pathlib.Path, paths: list[pathlib.PurePosixPath]) -> dict:
         "sca":"PR dependency-review supported graph deltas only; source SBOM not installed dependency or compiler/runtime inventory",
     }
 
-def check_archive(root: pathlib.Path, paths: list[pathlib.PurePosixPath]) -> None:
+def archive_file_digest(root: pathlib.Path, p: pathlib.PurePosixPath) -> str:
+    f=root.joinpath(*p.parts)
+    if f.is_symlink() or not f.is_file() or f.resolve()!=f.absolute() or f.stat().st_size>MAX_FILE:
+        raise ValueError("nonregular or oversized archive/source file")
+    with f.open("rb") as stream:
+        data=stream.read(MAX_FILE+1)
+    if len(data)>MAX_FILE:
+        raise ValueError("oversized archive/source file")
+    return hashlib.sha256(data).hexdigest()
+
+def check_archive(root: pathlib.Path, paths: list[pathlib.PurePosixPath], source_root: pathlib.Path) -> None:
+    if not root.is_dir() or root.is_symlink() or not source_root.is_dir() or source_root.is_symlink():
+        raise ValueError("invalid archive/source root")
     seen=set()
     for f in root.rglob("*"):
         if f.is_symlink() or not(f.is_file() or f.is_dir()):
             raise ValueError("nonregular archive object")
         if f.is_file(): seen.add(checked_path(f.relative_to(root).as_posix()))
     if seen!=set(paths): raise ValueError("source archive differs from tracked inventory")
+    for p in sorted(seen):
+        if archive_file_digest(root,p)!=archive_file_digest(source_root,p):
+            raise ValueError("source archive content differs from tracked inventory")
 
 def main() -> None:
     parser=argparse.ArgumentParser()
@@ -98,8 +113,9 @@ def main() -> None:
     args=parser.parse_args()
     root=pathlib.Path.cwd()
     paths=tracked(root)
-    if args.archive_root: check_archive(args.archive_root,paths)
+    if args.archive_root: check_archive(args.archive_root,paths,root)
     result=inventory(root,paths)
+    result["source_archive_path_and_sha256_verified"]=args.archive_root is not None
     result["source_commit"]=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
     args.out.write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
     print("Source inventory complete; no native SAST/runtime SCA or DAST claimed.")

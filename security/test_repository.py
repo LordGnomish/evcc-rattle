@@ -25,11 +25,11 @@ class ScopeTests(unittest.TestCase):
     def test_archive_missing_or_extra_denied(self):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d);(root/"a.py").write_text("synthetic")
-            check_archive(root,[checked_path("a.py")])
-            with self.assertRaises(ValueError): check_archive(root,[checked_path("a.py"),checked_path("b.py")])
-            with self.assertRaises(ValueError): check_archive(root,[])
+            check_archive(root,[checked_path("a.py")],root)
+            with self.assertRaises(ValueError): check_archive(root,[checked_path("a.py"),checked_path("b.py")],root)
+            with self.assertRaises(ValueError): check_archive(root,[],root)
     def test_archive_symlink_denied(self):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d);(root/"a").write_text("synthetic");(root/"alias").symlink_to(root/"a")
-            with self.assertRaises(ValueError):check_archive(root,[checked_path("a"),checked_path("alias")])
+            with self.assertRaises(ValueError):check_archive(root,[checked_path("a"),checked_path("alias")],root)
 if __name__=="__main__":unittest.main()
