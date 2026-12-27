@@ -386,3 +386,15 @@ rattle_test(
     size = "small",
     crate = ":forecast_budget",
 )
+# Two-slot chronological reserve advisory; no transport or actuation.
+rattle_library(
+    name = "chronological_budget",
+    root = "src/chronological_budget.rt",
+    srcs = ["src/chronological_budget.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "chronological_budget_test",
+    size = "small",
+    crate = ":chronological_budget",
+)
