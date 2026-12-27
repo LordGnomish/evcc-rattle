@@ -361,3 +361,15 @@ rattle_binary(
     tags = ["manual"],
     deps = [":goe_http", "@rattle//library/std"],
 )
+
+rattle_library(
+    name = "tesla_bound",
+    root = "src/tesla_bound.rt",
+    srcs = ["src/tesla_bound.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "tesla_bound_test",
+    size = "small",
+    crate = ":tesla_bound",
+)

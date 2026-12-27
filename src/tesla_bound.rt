@@ -1,0 +1,428 @@
+#![targets("x86_64-linux")]
+
+// Normalized synthetic read-only Tesla charging telemetry: usable SoC, total SoC
+// and reported charge limit are distinct. Source capture attestation (not receipt),
+// exact scope and sequence required. Low SoC is valid with a reserve deficit.
+// No VIN, credentials, actual energy or measured charging current, V2H, or commands.
+#[derive(Copy, Clone)]
+pub struct TeslaBoundInput {pub expected_source:u64,pub expected_vehicle:u64,pub expected_binding:u64,pub expected_scope:u64,pub expected_profile:u64,pub expected_clock:u64,pub expected_kind:u8,pub source:u64,pub vehicle:u64,pub binding:u64,pub scope:u64,pub profile:u64,pub clock:u64,pub kind:u8,pub seq:u64,pub prior_seq:u64,pub now:u64,pub captured:u64,pub received:u64,pub ttl:u64,pub identity_verified:bool,pub capture_attested:bool,pub unique_claims:bool,pub soc_known:bool,pub soc:u16,pub total_known:bool,pub total:u16,pub limit_known:bool,pub limit:u16,pub reserve:u16}
+#[derive(Copy, Clone)]
+pub struct TeslaBoundResult {pub code:u8,pub source:u64,pub vehicle:u64,pub binding:u64,pub profile:u64,pub seq:u64,pub expires:u64,pub soc:u16,pub total_known:bool,pub total:u16,pub limit_known:bool,pub limit:u16,pub reserve_deficit:u16}
+fn tesla_bound_empty(code:u8)->TeslaBoundResult {return TeslaBoundResult {code:code,source:0,vehicle:0,binding:0,profile:0,seq:0,expires:0,soc:0,total_known:false,total:0,limit_known:false,limit:0,reserve_deficit:0};}
+pub fn tesla_bound_read(x:TeslaBoundInput)->TeslaBoundResult {
+    if x.expected_source==0 || x.expected_vehicle==0 || x.expected_binding==0 || x.expected_scope==0 || x.expected_profile!=1 || x.expected_clock==0 || x.expected_kind==0 || x.expected_kind>2 || x.ttl==0 || x.ttl>300000 || x.reserve>10000 {return tesla_bound_empty(2);}
+    if !x.identity_verified || !x.capture_attested || !x.unique_claims || x.source!=x.expected_source || x.vehicle!=x.expected_vehicle || x.binding!=x.expected_binding || x.scope!=x.expected_scope || x.profile!=x.expected_profile || x.clock!=x.expected_clock || x.kind!=x.expected_kind {return tesla_bound_empty(3);}
+    if x.seq<=x.prior_seq || x.received>x.now || x.captured>x.received {return tesla_bound_empty(4);}
+    if x.now-x.captured>=x.ttl || x.captured>18446744073709551615u64-x.ttl {return tesla_bound_empty(4);}
+    if !x.soc_known || x.soc>10000 || (!x.total_known && x.total!=0) || x.total>10000 || (!x.limit_known && x.limit!=0) || x.limit>10000 || x.limit%100!=0 {return tesla_bound_empty(5);}
+    let deficit=if x.soc<x.reserve {x.reserve-x.soc} else {0u16};
+    return TeslaBoundResult {code:1,source:x.source,vehicle:x.vehicle,binding:x.binding,profile:x.profile,seq:x.seq,expires:x.captured+x.ttl,soc:x.soc,total_known:x.total_known,total:x.total,limit_known:x.limit_known,limit:x.limit,reserve_deficit:deficit};
+}
+fn tesla_bound_fixture()->TeslaBoundInput {return TeslaBoundInput {expected_source:42,expected_vehicle:7,expected_binding:3,expected_scope:8,expected_profile:1,expected_clock:10,expected_kind:1,source:42,vehicle:7,binding:3,scope:8,profile:1,clock:10,kind:1,seq:22,prior_seq:21,now:1100,captured:1000,received:1050,ttl:1000,identity_verified:true,capture_attested:true,unique_claims:true,soc_known:true,soc:8000,total_known:true,total:9000,limit_known:true,limit:8000,reserve:2000};}
+
+#[test]
+fn tesla_bound_nominal() {
+    let x=tesla_bound_fixture();
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==8000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_real_zero() {
+    let mut x=tesla_bound_fixture();
+    x.soc=0;
+    x.reserve=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==0 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_low_soc_deficit() {
+    let mut x=tesla_bound_fixture();
+    x.soc=1500;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==1500 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==500);
+}
+
+#[test]
+fn tesla_bound_at_reserve() {
+    let mut x=tesla_bound_fixture();
+    x.soc=2000;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==2000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_soc_max() {
+    let mut x=tesla_bound_fixture();
+    x.soc=10000;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==10000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_total_less_than_usable() {
+    let mut x=tesla_bound_fixture();
+    x.total=7900;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==8000 && r.total_known==true && r.total==7900 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_missing_total() {
+    let mut x=tesla_bound_fixture();
+    x.total_known=false;
+    x.total=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==8000 && r.total_known==false && r.total==0 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_missing_limit() {
+    let mut x=tesla_bound_fixture();
+    x.limit_known=false;
+    x.limit=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==8000 && r.total_known==true && r.total==9000 && r.limit_known==false && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_limit_below_soc() {
+    let mut x=tesla_bound_fixture();
+    x.limit=7000;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==8000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==7000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_max_limit() {
+    let mut x=tesla_bound_fixture();
+    x.limit=10000;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==8000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==10000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_valid_cached() {
+    let mut x=tesla_bound_fixture();
+    x.kind=2;
+    x.expected_kind=2;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2000 && r.soc==8000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_fresh_edge() {
+    let mut x=tesla_bound_fixture();
+    x.captured=101;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==1101 && r.soc==8000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_same_tick() {
+    let mut x=tesla_bound_fixture();
+    x.captured=1100;
+    x.received=1100;
+    let r=tesla_bound_read(x);
+    assert!(r.code==1 && r.source==42 && r.vehicle==7 && r.binding==3 && r.profile==1 && r.seq==22 && r.expires==2100 && r.soc==8000 && r.total_known==true && r.total==9000 && r.limit_known==true && r.limit==8000 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_zero_source() {
+    let mut x=tesla_bound_fixture();
+    x.expected_source=0;
+    x.source=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_zero_vehicle() {
+    let mut x=tesla_bound_fixture();
+    x.expected_vehicle=0;
+    x.vehicle=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_zero_binding() {
+    let mut x=tesla_bound_fixture();
+    x.expected_binding=0;
+    x.binding=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_zero_scope() {
+    let mut x=tesla_bound_fixture();
+    x.expected_scope=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_profile_unaccepted() {
+    let mut x=tesla_bound_fixture();
+    x.expected_profile=2;
+    x.profile=2;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_zero_clock() {
+    let mut x=tesla_bound_fixture();
+    x.expected_clock=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_source_kind_unaccepted() {
+    let mut x=tesla_bound_fixture();
+    x.expected_kind=3;
+    x.kind=3;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_ttl_zero() {
+    let mut x=tesla_bound_fixture();
+    x.ttl=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_ttl_too_long() {
+    let mut x=tesla_bound_fixture();
+    x.ttl=300001;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_reserve_out_of_range() {
+    let mut x=tesla_bound_fixture();
+    x.reserve=10001;
+    let r=tesla_bound_read(x);
+    assert!(r.code==2 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_unknown_source() {
+    let mut x=tesla_bound_fixture();
+    x.source=43;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_wrong_vehicle() {
+    let mut x=tesla_bound_fixture();
+    x.vehicle=8;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_wrong_scope() {
+    let mut x=tesla_bound_fixture();
+    x.scope=9;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_wrong_binding() {
+    let mut x=tesla_bound_fixture();
+    x.binding=4;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_wrong_profile() {
+    let mut x=tesla_bound_fixture();
+    x.profile=2;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_wrong_kind() {
+    let mut x=tesla_bound_fixture();
+    x.kind=2;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_wrong_clock() {
+    let mut x=tesla_bound_fixture();
+    x.clock=11;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_identity_unverified() {
+    let mut x=tesla_bound_fixture();
+    x.identity_verified=false;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_capture_unattested() {
+    let mut x=tesla_bound_fixture();
+    x.capture_attested=false;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_duplicate_claims() {
+    let mut x=tesla_bound_fixture();
+    x.unique_claims=false;
+    let r=tesla_bound_read(x);
+    assert!(r.code==3 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_equal_revision() {
+    let mut x=tesla_bound_fixture();
+    x.seq=21;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_regressed_revision() {
+    let mut x=tesla_bound_fixture();
+    x.seq=20;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_zero_revision() {
+    let mut x=tesla_bound_fixture();
+    x.seq=0;
+    x.prior_seq=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_future_received() {
+    let mut x=tesla_bound_fixture();
+    x.received=1101;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_capture_after_receipt() {
+    let mut x=tesla_bound_fixture();
+    x.captured=1051;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_expired_capture_fresh_receipt() {
+    let mut x=tesla_bound_fixture();
+    x.captured=100;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_expired_cached() {
+    let mut x=tesla_bound_fixture();
+    x.captured=100;
+    x.kind=2;
+    x.expected_kind=2;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_expiry_overflow() {
+    let mut x=tesla_bound_fixture();
+    x.now=18446744073709551614u64;
+    x.captured=18446744073709551600u64;
+    x.received=18446744073709551610u64;
+    let r=tesla_bound_read(x);
+    assert!(r.code==4 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_missing_usable() {
+    let mut x=tesla_bound_fixture();
+    x.soc_known=false;
+    x.soc=0;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_hidden_usable() {
+    let mut x=tesla_bound_fixture();
+    x.soc_known=false;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_usable_out_of_range() {
+    let mut x=tesla_bound_fixture();
+    x.soc=10001;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_hidden_total() {
+    let mut x=tesla_bound_fixture();
+    x.total_known=false;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_total_out_of_range() {
+    let mut x=tesla_bound_fixture();
+    x.total=10001;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_hidden_limit() {
+    let mut x=tesla_bound_fixture();
+    x.limit_known=false;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_limit_out_of_range() {
+    let mut x=tesla_bound_fixture();
+    x.limit=10100;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
+
+#[test]
+fn tesla_bound_limit_not_integer_percent() {
+    let mut x=tesla_bound_fixture();
+    x.limit=8001;
+    let r=tesla_bound_read(x);
+    assert!(r.code==5 && r.source==0 && r.vehicle==0 && r.binding==0 && r.profile==0 && r.seq==0 && r.expires==0 && r.soc==0 && !r.total_known && r.total==0 && !r.limit_known && r.limit==0 && r.reserve_deficit==0);
+}
