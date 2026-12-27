@@ -16,6 +16,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Install distribution-signed build dependency on hosted runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
+          dpkg-query -W libcurl4-openssl-dev libcurl4t64
       - name: Compile strict production and test-only fixture transports
         run: |
           set -euo pipefail
