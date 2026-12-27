@@ -278,3 +278,15 @@ rattle_test(
     size = "small",
     crate = ":heat_intent",
 )
+
+rattle_library(
+    name = "hems_admission",
+    root = "src/hems_admission.rt",
+    srcs = ["src/hems_admission.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "hems_admission_test",
+    size = "small",
+    crate = ":hems_admission",
+)
