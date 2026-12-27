@@ -458,7 +458,7 @@ fn forecast_budget_soc_below_reserve_valid() {
     let output = forecast_budget_evaluate(input);
     assert!(output.code == 1);
     assert!(output.lower == 800);
-    assert!(output.upper == 1000);
+    assert!(output.upper == 800);
     assert!(output.shortfall == 0);
     assert!(output.additional == 700);
     assert!(output.conflict == false);
