@@ -1,5 +1,8 @@
 # evcc-rattle
 
+
+**Start here:** [Research status, reproducibility and supported/unsupported scope](RESEARCH_STATUS.md). This distinguishes the default branch from unmerged native experiments, exact test evidence and live-device acceptance criteria.
+
 An experimental, local-first home energy policy laboratory for SMA Sunny Tripower Hybrid X (initially STPH25-70 with SMA Storage M), go-e EV chargers, Tesla vehicle readiness, IDM heat-pump comfort planning, and Zehnder ventilation. **Research only. Not a replacement for evcc or SMA firmware. Do not connect this prototype to an inverter, battery, meter, charger or home network.**
 
 The project explores whether formal specifications can make home energy decisions more trustworthy. It is an independent project, not affiliated with SMA, evcc or Anthropic.
