@@ -453,3 +453,7 @@ rattle_binary(name="charging_client_fixture",root="src/charging_client_main.rt",
 
 rattle_library(name="idm_read_gate",root="src/idm_read_gate.rt",srcs=["src/idm_read_gate.rt"],deps=["@rattle//library/std"])
 rattle_test(name="idm_read_gate_test",size="small",crate=":idm_read_gate")
+
+# Bounded synthetic SunSpec discovery only; no transport or actuation.
+rattle_library(name="sunspec_discovery",root="src/sunspec_discovery.rt",srcs=["src/sunspec_discovery.rt"],deps=["@rattle//library/std"])
+rattle_test(name="sunspec_discovery_test",size="small",crate=":sunspec_discovery")
