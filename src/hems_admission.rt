@@ -736,7 +736,8 @@ pub fn ev_adapter_to_slot(s:HemsConfigScope,c:HemsContext,r:[HemsLoad;3],a:[Hems
     let captures=[t.captured,e.goe_capture*1000,e.meter_capture*1000,e.pair_capture*1000];
     let mut low= captures[0];let mut high= captures[0];
     let mut i:usize=1;while i<4 {if captures[i]<low {low=captures[i];} if captures[i]>high {high=captures[i];} i=i+1;}
-    if high-low>e.max_skew*1000 {return hems_bound_empty(23);}
+    let Some(spread)=high.checked_sub(low) else {return hems_bound_empty(23);};
+    if spread>e.max_skew*1000 {return hems_bound_empty(23);}
     let charger=goe_http_gate(g,e.goe_identity,e.goe_profile,true);
     let vehicle=tesla_bound_read(t);
     if charger.code!=0 || charger.allow!=1 || (charger.car!=2 && charger.car!=3) || vehicle.code!=1 || !vehicle.limit_known || vehicle.soc>=vehicle.limit {return hems_bound_empty(22);}
