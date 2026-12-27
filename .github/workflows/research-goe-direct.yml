@@ -1,0 +1,27 @@
+name: Direct go-e transport research
+on:
+  pull_request:
+    branches: [main]
+    paths: ['research/goe_direct/**', '.github/workflows/research-goe-direct.yml']
+  push:
+    branches: ['research/native-adapter-contracts', 'prototype-blood-*']
+    paths: ['research/goe_direct/**', '.github/workflows/research-goe-direct.yml']
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compile strict production and test-only fixture transports
+        run: |
+          set -euo pipefail
+          cd research/goe_direct
+          pkg-config --modversion libcurl
+          cc -std=c11 -O2 -Wall -Wextra -Werror $(pkg-config --cflags libcurl) -c fetch_direct.c -o "$RUNNER_TEMP/goe-direct.o"
+          if nm "$RUNNER_TEMP/goe-direct.o" | grep -q cave_goe_http_get_loopback; then exit 1; fi
+          cc -std=c11 -O2 -Wall -Wextra -Werror $(pkg-config --cflags libcurl) test_goe_http.c $(pkg-config --libs libcurl) -lpthread -o "$RUNNER_TEMP/goe-direct-test"
+          timeout 20 "$RUNNER_TEMP/goe-direct-test"
