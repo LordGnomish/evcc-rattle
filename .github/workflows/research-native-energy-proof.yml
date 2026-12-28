@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'research/native-adapter-contracts']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,17 +50,17 @@ jobs:
           test "$(git -C project hash-object proofs/Lib.antt)" = 24672e22e4ad0c99e5769c054a474654e3219b3e
           test "$(git -C project hash-object src/shared_wallbox.rt)" = f46960b16a23a10f23ec9a431df3c7e468af9448
           test "$(git -C project hash-object src/goe_http.rt)" = e02bd2f5d18e97235baf2da75f1fa45c2ae8a6d6
-          test "$(git -C project hash-object src/tesla_bound.rt)" = 85fbd30c2836bc69cd39422813da09c8a0ccdb91
-          test "$(git -C project hash-object src/hems_admission.rt)" = 3a548e6494f388402aa4e977616eaf3335324110
+          test "$(git -C project hash-object src/tesla_bound.rt)" = a9900d11940ed1039ea009d15c6aa82b44802901
+          test "$(git -C project hash-object src/hems_admission.rt)" = d7d05449e539547005a0312b5d823cf5efbc0f52
           test "$(git -C project hash-object src/sma_word.rt)" = 59de85cf773c9bddeca113af8f0043fcf5f1b9e5
           test "$(git -C project hash-object src/sma_read_gate.rt)" = 82aeba0013ffce90e74e2f4a036effcf0a881cf2
-          test "$(git -C project hash-object src/idm_power.rt)" = 4d9df36d012dc17d92ff7285ffad640c49f39412
+          test "$(git -C project hash-object src/idm_power.rt)" = 9a98ebf59f26c7fc971f77bf5be6e5bea7613c03
           test "$(git -C project hash-object src/idm_read_gate.rt)" = 34748970b265808cab055c88fb68a4b21dca5ad3
           test "$(git -C project hash-object src/idm_session.rt)" = 396d7aa6646c6b2e5760bf37f9e4edd26fcb6e1c
           test "$(git -C project hash-object src/sunspec_discovery.rt)" = 6b9346f6c7c56532833fc0c88f30c68d9f2e5210
           test "$(git -C project hash-object src/sunspec_meter_role.rt)" = 505035de462e1a986eee7336fffbd8b8c66c2476
           test "$(git -C project hash-object src/readonly_onboarding.rt)" = f1e8f37c6459c5dbf078b462d2d3d0cb23ac78ed
-          test "$(git -C project hash-object src/modbus_read_frame.rt)" = 59019bb28645ff0d7493c1613517f91493a30ae9
+          test "$(git -C project hash-object src/modbus_read_frame.rt)" = 7b51be9d9754d181bc526fe48a3b429fc3ff05da
           test "$(git -C project ls-files 'proofs/*' 'specs/*' 'lemmas/*')" = proofs/Lib.antt
           test "$(uname -m)" = x86_64
           grep -qw avx2 /proc/cpuinfo

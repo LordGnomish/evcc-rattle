@@ -6,6 +6,7 @@
 #[derive(Copy, Clone)]
 pub struct PowerBounds { pub status:u32,pub lo_w:u32,pub hi_w:u32 }
 fn empty_power(status:u32)->PowerBounds {return PowerBounds {status,lo_w:0,hi_w:0};}
+fn positive_subwatt_power()->PowerBounds {return PowerBounds {status:2,lo_w:0,hi_w:1};}
 pub fn idm_power_bits(bits:u32,encoding_verified:bool,fresh:bool,identity_verified:bool)->PowerBounds {
     let raw=if bits==0x80000000 {0} else {bits};
     if raw>0x42c80000 {return empty_power(0);}
@@ -13,10 +14,10 @@ pub fn idm_power_bits(bits:u32,encoding_verified:bool,fresh:bool,identity_verifi
     if raw==0 {return empty_power(2);}
     let exp=(raw/8388608)%256;
     let frac=raw%8388608;
-    if exp==0 {return PowerBounds {status:2,lo_w:0,hi_w:1};}
+    if exp==0 {return positive_subwatt_power();}
     if exp>133 {return empty_power(0);}
     let Some(shift)=150u32.checked_sub(exp) else {return empty_power(0);};
-    if shift>=64 {return PowerBounds {status:2,lo_w:0,hi_w:1};}
+    if shift>=64 {return positive_subwatt_power();}
     let Some(mantissa)=(frac as u64).checked_add(8388608) else {return empty_power(0);};
     let Some(num)=mantissa.checked_mul(1000) else {return empty_power(0);};
     let mut den:u64=1;

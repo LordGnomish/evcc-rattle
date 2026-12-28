@@ -5,22 +5,23 @@
 #[derive(Copy, Clone)]
 pub struct FrameResult { pub valid: bool, pub value: u32 }
 fn frame_result(valid: bool, value: u32) -> FrameResult { return FrameResult { valid, value }; }
+fn be_word(hi:u8,lo:u8)->u32 {return ((hi as u32) << 8) | (lo as u32);}
 pub fn parse_read_frame(actual_len: u32, tx: u32, unit: u32, fc: u32, qty: u32, index: u32, frame: [u8; 41]) -> FrameResult {
     if tx > 65535 || unit > 255 || (fc != 3 && fc != 4) || qty < 1 || qty > 16 || index >= qty { return frame_result(false, 0); }
     let Some(data_len) = qty.checked_mul(2) else { return frame_result(false, 0); };
     let Some(total) = data_len.checked_add(9) else { return frame_result(false, 0); };
     let Some(mbap) = data_len.checked_add(3) else { return frame_result(false, 0); };
     if actual_len != total || actual_len > 41 { return frame_result(false, 0); }
-    let response_tx = ((frame[0] as u32) << 8) | (frame[1] as u32);
-    let response_len = ((frame[4] as u32) << 8) | (frame[5] as u32);
+    let response_tx = be_word(frame[0],frame[1]);
+    let response_len = be_word(frame[4],frame[5]);
     if response_tx != tx || frame[2] != 0 || frame[3] != 0 || response_len != mbap || (frame[6] as u32) != unit || (frame[7] as u32) != fc || (frame[8] as u32) != data_len { return frame_result(false, 0); }
     let Some(double_index) = index.checked_mul(2) else { return frame_result(false, 0); };
     let Some(offset) = double_index.checked_add(9) else { return frame_result(false, 0); };
     let Some(next) = offset.checked_add(1) else { return frame_result(false, 0); };
     if offset >= 41 || next >= 41 || next >= actual_len { return frame_result(false, 0); }
-    let hi = frame[offset as usize] as u32;
-    let lo = frame[next as usize] as u32;
-    return frame_result(true, (hi << 8) | lo);
+    let hi = frame[offset as usize];
+    let lo = frame[next as usize];
+    return frame_result(true, be_word(hi,lo));
 }
 
 #[test]
