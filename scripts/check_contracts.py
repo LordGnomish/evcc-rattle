@@ -1,10 +1,8 @@
 """Find contracts that only repeat their function.
 
-    pub fn fits(a: u32, b: u32) -> bool
+    fn fits(a: u32, b: u32) -> bool
         ensures exact { result ≡ leb a b }
-    {
-        return a <= b;
-    }
+    { return a <= b; }
 
 Such a contract says nothing new: a mistake in the function is in it as well.
 The script reads every .rt file that git knows. The contracts that repeat today
@@ -158,7 +156,7 @@ class Reader:
         return tree
 
     def read_signs(self, strength):
-        """What stands between weak signs is read with the stronger ones first."""
+        """Parts with signs between them. The stronger signs are read first."""
         if strength == len(self.signs):
             return self.read_part()
         tree = self.read_signs(strength + 1)
