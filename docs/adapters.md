@@ -1,6 +1,6 @@
 # Reading devices
 
-evcc-rattle does not talk to a device. But it can already understand some answers, once somebody has them.
+evcc-rattle cannot ask a device yet, but it can already understand some answers.
 This page says which ones, and where the facts about the devices come from.
 
 A decoder takes the raw answer of a device and says what it means. The decoders are written in Python, in

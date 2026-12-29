@@ -9,7 +9,7 @@ Nobody should connect it to a device today.
 
 - A rule answers a question: May the car charge now? How much power may it take?
 - [evcc](https://github.com/evcc-io/evcc) is a program that controls how an electric car charges at home.
-- [Rattle](https://github.com/anthropics/rattle) and Blood are programming languages. A rule in Rattle also says
+- [Rattle](https://github.com/anthropics/rattle) and Blood are programming languages. A rule in Rattle can also say
   what it promises. Another program, the compiler, checks a proof that the rule keeps this promise.
   The authors of Rattle call it a research preview that is not for production, so not for real use.
 
@@ -47,7 +47,7 @@ This tries the rules for the car, the battery and the ventilation with many valu
 
 - Tested means: a test tried a rule with many values. This is done only for the rules in [src/lib.rt](src/lib.rt).
 - Compiled means: the compiler accepts a rule. No check here has shown this yet.
-- Proved means: the compiler checked that a rule keeps its promise for every value. Nothing is proved yet.
+- Proved means: the compiler checked that a rule keeps its promise for every value. Nothing here is proved yet.
 - Devices: no part can talk to a device, measure something or switch something.
 - Real data: there are no real prices and no real weather forecast.
 - More rules, and small programs for the Rattle compiler, wait in a draft:

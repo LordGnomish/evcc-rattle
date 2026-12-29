@@ -1,7 +1,7 @@
 # How the parts fit together
 
-Only the rules are written in Rattle. The programs around them are written in Python, in [simulator/](../simulator/).
-No part opens a network connection, and no part talks to a device.
+There are rules, and there are programs around them. The programs are in [simulator/](../simulator/).
+None of them opens a network connection.
 
 ## The rules
 
@@ -24,14 +24,13 @@ More rules, for reading devices, are in [src/adapters.rt](../src/adapters.rt).
 
 Python cannot run Rattle. So the tests turn the text of a rule into Python and try it with many values.
 They compare each answer with a second version of the same rule. The translator is in
-[tests/test_prototype.py](../tests/test_prototype.py). It is not the Rattle compiler: it cannot say
-whether the rules compile, and it proves nothing.
+[tests/test_prototype.py](../tests/test_prototype.py). It is not the Rattle compiler, and it proves nothing.
 
 The planner and the server do not use the rules. They have limits of their own, in Python.
 The tests check each step of their example plans with the rule `slot_budget_allowed`.
 
 To try the Rattle compiler, put it into a folder next to this one. [MODULE.bazel](../MODULE.bazel) says where,
-and [BUILD.bazel](../BUILD.bazel) says what to build. No check here does this yet.
+and [BUILD.bazel](../BUILD.bazel) says what to build.
 
 ## The server for AI programs
 
@@ -71,4 +70,4 @@ The server can start with a file of your own:
 - `--horizon-config examples/horizon.synthetic.json` adds the tool `get_horizon_plan`.
   Leave out `-I` in this case, because with `-I` the server does not find the planner and stops.
 
-Both files must say `"synthetic": true`, which means made-up. The server refuses them if a field is missing or unknown.
+The server is as strict with such a file as the planner is.

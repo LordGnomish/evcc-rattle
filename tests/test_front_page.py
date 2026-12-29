@@ -19,13 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 MOST_LINES = 80
 MOST_SECONDS = 30  # for all commands of the front page together
 DAY = r"\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])"
-# A day, a commit, the number of a run, and the word that speaks about one home.
-NOT_ON_A_LIVING_PAGE = rf"\b{DAY}\b|\b(?=\d*[a-f])(?=[a-f]*\d)[0-9a-f]{{7,40}}\b|\bruns/\d+|\b[Oo]ur\b"
+# A day, a commit or the number of a run, and the word that speaks about one home.
+NOT_ON_A_LIVING_PAGE = rf"\b{DAY}\b|\b[0-9a-f]{{7,}}\b|\b[Oo]ur\b"
 
-# A program that wants to use the network asks these names for the way. Nobody answers at this address.
-NO_NETWORK = {"no_proxy": "", "NO_PROXY": ""}
-for name in ("http_proxy", "https_proxy", "all_proxy"):
-    NO_NETWORK[name] = NO_NETWORK[name.upper()] = "http://127.0.0.1:9"
+# Programs that use the network look at these names to find the way. Nobody answers at this address.
+NO_NETWORK = dict.fromkeys(
+    ["http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"], "http://127.0.0.1:9")
 
 # The commands see this name. So the test notices when one of them starts it again. That would never end.
 RUNNING = "FRONT_PAGE_TEST_IS_RUNNING"
@@ -55,7 +54,7 @@ def missing_day(name, text):
 
 
 def dead_links(folder, text):
-    links = re.findall(r'\]\(<?([^)>\s]+)|^\s*\[[^\]]+\]:\s*<?([^>\s]+)|(?:href|src)="([^"]+)', text, re.M)
+    links = re.findall(r'\]\(([^)\s]+)|^\s*\[[^\]]+\]:\s*(\S+)|(?:href|src)="([^"]+)', text, re.M)
     files = ["".join(link).split("#")[0] for link in links]
     gone = [file for file in files if not re.match("[a-z]+:", file) and not (folder / file).exists()]
     if gone:
@@ -84,16 +83,17 @@ def wrong_command(root, text, seconds):
         return "has a command that starts this test again"
     with tempfile.TemporaryDirectory() as place:
         copy, screen, worked = (Path(place, name) for name in ("copy", "screen", "worked"))
-        shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        shutil.copytree(root, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
         worked.touch()
         # One shell for all, like the terminal of a reader. Each command that works adds a line to a file.
+        # bash -e goes on after `false && true`, so the shell looks at the result of each command as well.
         script = "".join(f"{command}\n[ $? = 0 ]\necho >> '{worked}'\n" for command in commands)
         something_runs = run(script, copy, screen, seconds)
         number = len(worked.read_text())
         if something_runs or number < len(commands):
             fault = "does not end" if something_runs else "ends with an error"
             command = [*commands, "something that was started and left behind"][number]
-            return f"has a command that {fault}: {command}\n{screen.read_text(errors='replace')}"
+            return f"has a command that {fault}: {command}\n{screen.read_text(errors='replace')[-2000:]}"
 
 
 def commands_in(text):
@@ -109,6 +109,8 @@ def commands_in(text):
 
 def run(script, folder, screen, seconds):
     """Run a script, and after some seconds stop all that is left of it. Return whether something was left."""
+    # No file may grow over 10 MB. So a program that prints without end does not fill the disk.
+    script = "ulimit -f 10000\n" + script
     # stdin stays open and nobody types. So a program that waits for input does not end.
     with screen.open("w") as output, subprocess.Popen(
             ["bash", "-eo", "pipefail", "-c", script], cwd=folder, env={**os.environ, **NO_NETWORK, RUNNING: "yes"},
@@ -134,7 +136,7 @@ class MistakesTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.write("docs/more.md", "[back](../README.md) [record](records/2026-01-02-example.md)\n")
+        self.write("docs/more.md", "[back](../README.md#example) [record](records/2026-01-02-example.md)\n")
         self.write("docs/records/2026-01-02-example.md", "# Record of 2026-01-02\n")
         self.write_commands("echo fine")
 
@@ -153,25 +155,32 @@ class MistakesTest(unittest.TestCase):
         found = problems(self.root, seconds)
         self.assertEqual(len(found), 1, found)
         self.assertIn(words, found[0])
+        self.assertLess(len(found[0]), 2500)
 
     def test_a_command_that_ends_with_an_error_is_red_and_is_named(self):
-        for command in ("python3 not-there.py", "false | cat", "false; true", "false && true", "exit 0"):
+        for command in ("python3 not-there.py", "false | cat", "false; true", "false && true", "exit 0",
+                        r"printf '\377'; false", "dd if=/dev/zero bs=1024 count=20000"):
             with self.subTest(command=command):
                 self.write_commands("echo first", command, "echo last")
                 self.assert_one_problem(f"README.md has a command that ends with an error: {command}\n")
+        self.write_commands("seq 999; false")
+        self.assert_one_problem("\n998\n999\n")  # The end of what it prints is shown.
+        self.write("README.md", "- Then type:\n\n  ~~~ sh example\n  false\n  ~~~\n")
+        self.assert_one_problem("ends with an error: false")
 
     def test_a_command_that_does_not_end_is_stopped_and_is_red(self):
         sign_of_life = self.root / "life"
         command = f"(for i in $(seq 99); do sleep 0.1; echo >> '{sign_of_life}'; done) | cat"
         self.write_commands("echo first", command)
-        self.assert_one_problem(f"README.md has a command that does not end: {command}\n", seconds=2)
+        self.assert_one_problem(f"README.md has a command that does not end: {command}\nfirst", seconds=2)
         before = sign_of_life.read_text()
         time.sleep(0.5)
         self.assertEqual(sign_of_life.read_text(), before, "it still runs")
-        for command in ("cat", "sleep 99 > /dev/null 2>&1 &"):  # One waits for the keyboard, one is left behind.
+        # One waits for the keyboard, the other one is left behind.
+        for command, name in (("cat", "cat"), ("sleep 99 > /dev/null 2>&1 &", "something that was started")):
             with self.subTest(command=command):
                 self.write_commands(command)
-                self.assert_one_problem("does not end", seconds=2)
+                self.assert_one_problem(f"does not end: {name}", seconds=2)
 
     def test_a_block_that_is_not_marked_sh_is_not_run(self):
         for mark in ("", "text", "json", "bash", "shell"):
@@ -192,11 +201,11 @@ class MistakesTest(unittest.TestCase):
         self.assert_one_problem("README.md has 81 lines")
 
     def test_a_record_without_a_date_in_its_name_is_red(self):
-        for name in ("docs/records/example.md", "docs/records/2026-13-01.md", "docs/records/old/example.md"):
+        for name in ("example", "old/example", "2026-13-01", "2026-01-32"):
             with self.subTest(name=name):
-                self.write(name, "# Record of 2026-01-02\n")
-                self.assert_one_problem(f"{name} needs its day")
-                (self.root / name).unlink()
+                self.write(f"docs/records/{name}.md", "# Record of 2026-01-02, not of 2026-13-01 or 2026-01-32\n")
+                self.assert_one_problem(f"docs/records/{name}.md needs its day")
+                (self.root / f"docs/records/{name}.md").unlink()
 
     def test_a_record_without_a_date_in_its_first_line_is_red(self):
         for text in ("", "# Record\n2026-01-02\n", "# Record of 2026-01-03\n"):
@@ -205,24 +214,27 @@ class MistakesTest(unittest.TestCase):
                 self.assert_one_problem("docs/records/2026-01-02-example.md needs its day")
 
     def test_a_link_to_a_file_that_is_not_there_is_red(self):
-        for link in ("[a](docs/gone.md)", "[a](docs/gone.md#part)", "![a](docs/gone.md)", "[a]: docs/gone.md"):
+        for link in ("[a](docs/gone.md)", "[a]: docs/gone.md", '<a href="docs/gone.md">'):
             with self.subTest(link=link):
                 self.write_commands("echo fine", end=link)
                 self.assert_one_problem("README.md has a link to a file that is not there: docs/gone.md")
 
     def test_a_living_page_with_words_for_one_day_is_red(self):
-        for words in ("2026-01-02", "1a2b3c4", "runs/12", "our"):
+        for words in ("2026-01-02", "1a2b3c4", "52128650012", "our"):
             with self.subTest(words=words):
                 self.write_commands("echo fine", end=f"see {words}")
                 self.assert_one_problem(f"README.md is a living page, but it says: {words}")
 
     def test_the_commands_run_one_after_the_other_in_a_copy(self):
-        self.write_commands("echo hello > new.txt", "cd docs", "grep hello ../new.txt", "test -f more.md")
+        self.write(".git/config", "")
+        (self.root / "bazel-out").symlink_to("not-there")  # Bazel leaves such links behind.
+        self.write_commands("test ! -e .git", "echo hello > new.txt", "cd docs", "grep hello ../new.txt", "test -f more.md")
         self.assert_fine()
         self.assertFalse((self.root / "new.txt").exists())
 
     def test_a_command_that_needs_the_network_is_red(self):
-        self.write_commands("python3 -c \"import urllib.request as web; web.urlopen('http://example.com')\"")
+        self.write_commands('[ "$HTTPS_PROXY" = "$https_proxy" ]',
+                            "python3 -c \"import urllib.request as web; web.urlopen('http://example.com')\"")
         self.assert_one_problem("refused")
 
     def test_a_command_that_starts_this_test_again_is_red(self):
