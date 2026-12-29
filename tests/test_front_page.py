@@ -92,7 +92,7 @@ def wrong_command(root, text, seconds):
         something_runs = run(script, copy, screen, seconds)
         number = len(worked.read_text())
         if something_runs or number < len(commands):
-            fault = "does not end" if something_runs else "ends with an error"
+            fault = "does not end in time" if something_runs else "ends with an error"
             command = [*commands, "something that was started and left behind"][number]
             return f"has a command that {fault}: {command}\n{screen.read_text(errors='replace')[-2000:]}"
 
@@ -173,7 +173,7 @@ class MistakesTest(unittest.TestCase):
         sign_of_life = self.root / "life"
         command = f"(for i in $(seq 99); do sleep 0.1; echo >> '{sign_of_life}'; done) | cat"
         self.write_commands("echo first", command)
-        self.assert_one_problem(f"README.md has a command that does not end: {command}\nfirst", seconds=2)
+        self.assert_one_problem(f"README.md has a command that does not end in time: {command}\nfirst", seconds=2)
         before = sign_of_life.read_text()
         time.sleep(0.5)
         self.assertEqual(sign_of_life.read_text(), before, "it still runs")
@@ -181,7 +181,7 @@ class MistakesTest(unittest.TestCase):
         for command, name in (("cat", "cat"), ("sleep 99 > /dev/null 2>&1 &", "something that was started")):
             with self.subTest(command=command):
                 self.write_commands(command)
-                self.assert_one_problem(f"does not end: {name}", seconds=2)
+                self.assert_one_problem(f"does not end in time: {name}", seconds=2)
 
     def test_a_block_that_is_not_marked_sh_is_not_run(self):
         for mark in ("", "text", "json", "bash", "shell"):
