@@ -9,40 +9,84 @@ import re
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "lib.rt"
+IDENTIFIER = r"[a-z_][a-z_0-9]*"
+RETURN_CALL = rf"return ({IDENTIFIER})\(({IDENTIFIER}(?:, {IDENTIFIER})*)?\);"
 
 
-def load_body(name):
-    source = SOURCE.read_text()
-    signature = re.search(
-        rf"pub fn {name}\((.*?)\) -> (?:u32|bool)\s*(?:ensures .*?\n)?\{{\n(.*?)\n\}}",
+def find_signature(source, name):
+    return re.search(
+        rf"(?:pub )?fn {re.escape(name)}\((.*?)\) -> (?:u32|bool)\s*"
+        rf"(?:ensures .*?\n)?\{{\n(.*?)\n\}}",
         source, re.S,
     )
-    if not signature:
-        raise ValueError(f"unrecognised function {name}")
-    args = re.findall(r"([a-z_][a-z_0-9]*): (?:bool|u8|u32)", signature[1])
-    translated = [f"def {name}({', '.join(args)}):"]
-    level = 1
-    for raw in signature[2].splitlines():
-        line = raw.strip()
-        if line == "}":
-            level -= 1
-            continue
-        if not re.fullmatch(r"[a-zA-Z0-9_ !&|<>=;{}()\-]+", line):
-            raise ValueError(f"unsupported body statement: {line}")
-        line = (line.replace("&&", " and ").replace("||", " or ")
-                .replace("!", " not ").replace("true", "True").replace("false", "False"))
-        line = re.sub(r"^let (mut )?", "", line)
-        if line.startswith("if ") and line.endswith("{"):
-            translated.append("    " * level + line[:-1].rstrip() + ":")
-            level += 1
-        else:
-            translated.append("    " * level + line.rstrip(";"))
-    if level != 1:
-        raise ValueError("unbalanced candidate body")
-    # Compile only the restricted, locally authored pure body.
+
+
+def parameter_names(signature):
+    return re.findall(
+        r"([a-z_][a-z_0-9]*): (?:bool|u8|u32)", signature[1]
+    )
+
+
+def reject(line):
+    raise ValueError(f"unsupported body statement: {line}")
+
+
+def load_body(name, source=None):
+    if source is None:
+        source = SOURCE.read_text()
     namespace = {"__builtins__": {}}
-    exec(compile("\n".join(translated), str(SOURCE), "exec"), namespace)
-    return namespace[name]
+
+    def translate(function_name, ancestors):
+        signature = find_signature(source, function_name)
+        if not signature:
+            raise ValueError(f"unrecognised function {function_name}")
+        path = ancestors + (function_name,)
+        args = parameter_names(signature)
+        translated = [f"def {function_name}({', '.join(args)}):"]
+        level = 1
+        for raw in signature[2].splitlines():
+            line = raw.strip()
+            if line == "}":
+                level -= 1
+                continue
+            call = re.fullmatch(RETURN_CALL, line)
+            if call:
+                called = call[1]
+                arguments = call[2].split(", ") if call[2] else []
+                target = find_signature(source, called)
+                if target is None:
+                    reject(line)
+                if len(arguments) != len(parameter_names(target)):
+                    reject(line)
+                if any(argument not in args for argument in arguments):
+                    reject(line)
+                if called in path:
+                    reject(line)
+                translate(called, path)
+                python_call = f"return {called}({', '.join(arguments)})"
+                translated.append("    " * level + python_call)
+                continue
+            # Brackets may group. No other call is in this subset.
+            if re.search(rf"{IDENTIFIER}\(", line):
+                reject(line)
+            if not re.fullmatch(r"[a-zA-Z0-9_ !&|<>=;{}()\-]+", line):
+                reject(line)
+            line = (line.replace("&&", " and ").replace("||", " or ")
+                    .replace("!", " not ").replace("true", "True")
+                    .replace("false", "False"))
+            line = re.sub(r"^let (mut )?", "", line)
+            if line.startswith("if ") and line.endswith("{"):
+                translated.append("    " * level + line[:-1].rstrip() + ":")
+                level += 1
+            else:
+                translated.append("    " * level + line.rstrip(";"))
+        if level != 1:
+            raise ValueError("unbalanced candidate body")
+        # Compile only the restricted, locally authored pure body.
+        exec(compile("\n".join(translated), str(SOURCE), "exec"), namespace)
+        return namespace[function_name]
+
+    return translate(name, ())
 
 
 charge = load_body("grid_charge_budget_w")
@@ -120,6 +164,97 @@ class CandidateTests(unittest.TestCase):
         self.assertFalse(refresh(True, True, True, 4, 4, 9, 10))
         self.assertFalse(refresh(True, True, False, 4, 5, 9, 10))
         self.assertFalse(refresh(True, True, False, 4, 4, 10, 10))
+
+
+HELPER = (
+    "fn helper(b: u32, c: u32) -> u32 {\n"
+    "    return b;\n"
+    "}\n"
+)
+
+
+def source_for(statement, helper=HELPER):
+    return (
+        f"pub fn caller(a: u32, b: u32) -> u32 {{\n"
+        f"    {statement}\n"
+        f"}}\n{helper}"
+    )
+
+
+class ReturnCallTests(unittest.TestCase):
+    def assert_rejected(self, source, line):
+        with self.assertRaises(ValueError) as caught:
+            load_body("caller", source)
+        self.assertIn(line, str(caught.exception))
+
+    def test_same_file_return_call(self):
+        for prefix in ("", "pub "):
+            helper = HELPER.replace("fn helper", prefix + "fn helper", 1)
+            source = source_for("return helper(b, a);", helper)
+            with self.subTest(visibility=prefix.strip() or "private"):
+                function = load_body("caller", source)
+                self.assertEqual(function(3, 7), 7)
+
+    def test_missing_or_untranslatable_callee(self):
+        bad_helper = HELPER.replace("return b;", "return b @ c;")
+        cases = (
+            (source_for("return missing(a, b);"), "return missing(a, b);"),
+            (source_for("return helper(a, b);", bad_helper), "return b @ c;"),
+        )
+        for source, line in cases:
+            with self.subTest(line=line):
+                self.assert_rejected(source, line)
+
+    def test_call_argument_validation(self):
+        statements = (
+            "return helper(a);",
+            "return helper(a, b, a);",
+            "return helper(b, c);",
+        )
+        for statement in statements:
+            with self.subTest(statement=statement):
+                self.assert_rejected(source_for(statement), statement)
+
+    def test_non_name_arguments(self):
+        statements = (
+            "return helper(1, b);",
+            "return helper(true, b);",
+            "return helper(a + 1, b);",
+            "return helper(a, helper(a, b));",
+        )
+        for statement in statements:
+            with self.subTest(statement=statement):
+                self.assert_rejected(source_for(statement), statement)
+
+    def test_call_outside_whole_return(self):
+        statements = (
+            "return 1 + helper(a, b);",
+            "return helper(a, b) + 1;",
+            "let x = helper(a, b);",
+        )
+        for statement in statements:
+            with self.subTest(statement=statement):
+                self.assert_rejected(source_for(statement), statement)
+
+    def test_a_call_with_one_name_is_no_exception(self):
+        helper = "fn helper(b: u32) -> u32 {\n    return b;\n}\n"
+        for statement in ("let x = helper(a);", "return 1 - helper(a);", "if helper(a) > b {"):
+            with self.subTest(statement=statement):
+                self.assert_rejected(source_for(statement, helper), statement)
+
+    def test_recursive_calls(self):
+        def passes_on(name, called):
+            return f"fn {name}(a: u32, b: u32) -> u32 {{\n    return {called}(a, b);\n}}\n"
+
+        first = source_for("return other(a, b);")
+        cases = (
+            ("direct", source_for("return caller(a, b);")),
+            ("two", first + passes_on("other", "caller")),
+            ("three", first + passes_on("other", "third") + passes_on("third", "caller")),
+        )
+        for kind, source in cases:
+            with self.subTest(kind=kind):
+                self.assert_rejected(source, "return caller(a, b);")
 
 
 if __name__ == "__main__":
