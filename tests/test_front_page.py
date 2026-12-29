@@ -25,6 +25,7 @@ NOT_ON_A_LIVING_PAGE = rf"\b{DAY}\b|\b[0-9a-f]{{7,}}\b|\b[Oo]ur\b"
 # Programs that use the network look at these names to find the way. Nobody answers at this address.
 NO_NETWORK = dict.fromkeys(
     ["http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"], "http://127.0.0.1:9")
+NO_NETWORK.update(no_proxy="", NO_PROXY="")  # These two would list places that need no such way.
 
 # The commands see this name. So the test notices when one of them starts it again. That would never end.
 RUNNING = "FRONT_PAGE_TEST_IS_RUNNING"
@@ -233,9 +234,10 @@ class MistakesTest(unittest.TestCase):
         self.assertFalse((self.root / "new.txt").exists())
 
     def test_a_command_that_needs_the_network_is_red(self):
-        self.write_commands('[ "$HTTPS_PROXY" = "$https_proxy" ]',
+        self.write_commands('[ "$HTTPS_PROXY$NO_PROXY" = "$https_proxy$no_proxy" ]',
                             "python3 -c \"import urllib.request as web; web.urlopen('http://example.com')\"")
-        self.assert_one_problem("refused")
+        with patch.dict(os.environ, no_proxy="*", NO_PROXY="example.com"):
+            self.assert_one_problem("refused")
 
     def test_a_command_that_starts_this_test_again_is_red(self):
         self.write_commands(f'[ "${RUNNING}" = yes ]')
