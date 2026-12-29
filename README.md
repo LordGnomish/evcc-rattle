@@ -27,7 +27,7 @@ Tests try all of this. They run on GitHub for every change that somebody propose
 
 ## How to try it
 
-You need Python 3.10 or newer, and no network. Download the files, open a terminal in their folder and type:
+You need Python 3.10 or newer. Download the files, open a terminal in their folder and type:
 
 ```sh
 python3 simulator/horizon_reference.py --config examples/horizon.synthetic.json | python3 -m json.tool

@@ -1,7 +1,7 @@
 # How the parts fit together
 
 There are rules, and there are programs around them. The programs are in [simulator/](../simulator/).
-None of them opens a network connection.
+None of them has code that opens a network connection.
 
 ## The rules
 
