@@ -25,9 +25,9 @@ CMP_OPS = {"==", "!=", "<", ">", "<=", ">=", "≡"}
 LEVELS = [{"||"}, {"&&"}, CMP_OPS, {"|"}, {"^"}, {"&"},
           {"<<", ">>"}, {"+", "-"}, {"*", "/", "%"}]
 FLAT = {"&&", "||", "+", "*", "&", "|", "^"}
-UNICODE_OPS = {"≤": "<=", "≥": ">=", "≠": "!=", "×": "*"}
+UNICODE_OPS = {"≡": "≡", "≤": "<=", "≥": ">=", "≠": "!=", "×": "*"}
 TWO_OPS = {"&&", "||", "==", "!=", "<=", ">=", "->", "<<", ">>"}
-ONE_OPS = set("(){}[];,:.!&|^+-*/%<>#=")
+ONE_OPS = set("(){}[];,:.!&|^+-*/%<>#=?")
 SUFFIXES = {"u", "i", "u8", "u16", "u32", "u64", "usize",
             "i8", "i16", "i32", "i64", "isize", "f32", "f64"}
 ITEM_STARTERS = {"struct", "enum", "impl", "trait", "const", "static",
@@ -85,7 +85,7 @@ def tokenize(src):
             i += 1
             tokens.append(("str", "", line))
         elif ch == "'":
-            m = re.match(r"'(?:\\.|[^'\\])'|[A-Za-z_][A-Za-z0-9_]*",
+            m = re.match(r"(?:\\.|[^'\\])'|[A-Za-z_][A-Za-z0-9_]*",
                          src[i + 1:])
             if not m:
                 raise BadExpr("character %r on line %d" % (ch, line))
@@ -98,14 +98,14 @@ def tokenize(src):
             if m:
                 if m.group(0) not in SUFFIXES:
                     raise BadExpr("bad number on line %d" % line)
-                i += m.end()
+                i = m.end()
             clean = text.replace("_", "")
             base = 16 if clean[:2].lower() == "0x" else 10
             tokens.append(("num", int(clean, base), line))
         elif ch.isalpha() or ch == "_":
             m = WORD_RE.match(src, i)
             tokens.append(("ident", m.group(0), line))
-            i += m.end()
+            i = m.end()
         elif src[i:i + 2] in TWO_OPS:
             tokens.append(("op", src[i:i + 2], line))
             i += 2
@@ -289,6 +289,9 @@ class ExprParser:
             if not self._take(")"):
                 raise BadExpr("%s: missing ) on line %d" % (self.where, line))
             return node
+        if text == "!":
+            self.pos += 1
+            return ("call", "not", [self._atom()])
         if kind in ("num", "str"):
             self.pos += 1
             return (kind, text)
@@ -317,7 +320,7 @@ class ExprParser:
             return node
         if kind in ("num", "ident"):
             self.pos += 1
-            return (kind, text)
+            return ("num" if kind == "num" else "var", text)
         raise BadExpr("%s: bad argument on line %d" % (self.where, line))
 
 
