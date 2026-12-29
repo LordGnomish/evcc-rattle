@@ -26,7 +26,7 @@ OTHER = function("result ≤ a", "return a;", "g")
 class ContractCheckTest(unittest.TestCase):
 
     def repository(self, files, listed=()):
-        """A new git repository with these files and this list."""
+        """A new git repository with these files, this list and a file to leave alone."""
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         folder = Path(temporary.name)
@@ -48,19 +48,17 @@ class ContractCheckTest(unittest.TestCase):
     def green(self, source, *listed, contracts=1):
         folder = self.repository({"src/f.rt": source}, listed)
         self.assertEqual(self.says(folder),
-                         [f"contracts: {contracts}", f"repeating: {len(listed)}"])
+                         [f"contracts: {contracts}", f"repeating: {len(listed)}"], source)
 
     def red(self, source, *expected, listed=()):
         folder = self.repository({"src/f.rt": source}, listed)
-        self.assertEqual(self.says(folder)[2:], list(expected))
+        self.assertEqual(self.says(folder)[2:], list(expected), source)
 
     def repeats(self, contract, body):
         self.green(function(contract, body), LINE)
 
     def does_not_repeat(self, contract, body):
         self.green(function(contract, body))
-
-    # Do a contract and its function say the same?
 
     def test_ge_against_leb_repeats(self):
         self.repeats("result ≡ leb b a", "return a >= b;")
@@ -78,6 +76,7 @@ class ContractCheckTest(unittest.TestCase):
         self.repeats("result ≡ not (eqb a b)", "return a != b;")
         self.repeats("result ≡ (not a && b)", "return !a && b;")
         self.does_not_repeat("result ≡ not (a && b)", "return !a && b;")
+        self.does_not_repeat("result ≡ not (eqb a b)", "return !a == b;")
 
     def test_and_chain_regroups(self):
         self.repeats("result ≡ (a && (b && c))", "return (a && b) && c;")
@@ -89,22 +88,22 @@ class ContractCheckTest(unittest.TestCase):
 
     def test_or_and_precedence_differs(self):
         self.does_not_repeat("result ≡ ((a || b) && c)", "return a || b && c;")
+        self.repeats("result ≡ (a || (b && (ltb a 3)))", "return a || b && a < 3;")
+        self.repeats("result ≡ (a || b && ltb a 3)", "return (a || (b && (a < 3)));")
 
     def test_parentheses_do_not_count(self):
-        self.repeats("result ≡ ((a) && (leb (a) (b)))", "return ((a) && (a <= b));")
-        self.repeats("result ≡ a && b", "return a && b;")
+        self.repeats("result ≡ (((a) && c) && (leb (a) (b)))", "return a && c && a <= b;")
+        self.repeats("result ≡ a || b && c", "return (a || ((b) && c));")
 
     def test_hex_number_repeats(self):
-        self.repeats("result ≡ eqb a 255", "return a == 0xff;")
-        self.does_not_repeat("result ≡ eqb a 0", "return a == 0xff;")
-
-    def test_numbers_are_compared_by_value(self):
-        for number in ("0xFF", "0o377", "0b1111_1111", "2_5_5u8", "255_i16", "255u32",
+        for number in ("0xff", "0xFF", "2_5_5u8", "0o377", "0b1111_1111", "255_i16", "255u32",
                        "0xffi64", "255u128", "255usize"):
             self.repeats("result ≡ eqb a 255", f"return a == {number};")
+        self.does_not_repeat("result ≡ eqb a 0", "return a == 0xff;")
 
     def test_leq_contract_never_repeats(self):
-        for contract in ("result ≤ a", "result ≡ a × result ≤ b", "b ≡ a"):
+        for contract in ("result ≤ a", "result ≤ a × result ≤ b × result ≤ min a 3",
+                         "result ≡ a × result ≤ b", "b ≡ a"):
             self.does_not_repeat(contract, "return a;")
 
     def test_other_ways_to_write_the_same(self):
@@ -119,8 +118,6 @@ class ContractCheckTest(unittest.TestCase):
                      "let d = cond; return d;"):
             self.does_not_repeat("result ≡ cond a true false", body)
 
-    # Does the script find the right functions?
-
     def test_total_on_the_first_line(self):
         self.green("#[total]\n", contracts=0)  # this file broke the script once
         self.green(SAME, LINE)
@@ -130,7 +127,7 @@ class ContractCheckTest(unittest.TestCase):
         self.green(source, "src/f.rt::f::second", contracts=2)
 
     def test_ensures_in_comment_and_string_is_no_contract(self):
-        self.green('// ensures x { a }\nfn g() { say("requires x { a }"); }\n', contracts=0)
+        self.green('// ensures x { a }\nfn g() { say("requires x { a }"); }\n' + SAME, LINE)
 
     def test_brace_in_string_does_not_end_the_function(self):
         self.green(function("result ≡ c", 'say("}"); return c;') + OTHER, contracts=2)
@@ -149,7 +146,7 @@ class ContractCheckTest(unittest.TestCase):
         self.green("/* a * b /* c */ ensures x { a } */\n" + SAME, LINE)
 
     def test_generic_function_is_readable(self):
-        source = SAME.replace("-> bool\n", "-> fn(u32) -> [u8; 4]\n")
+        source = SAME.replace("-> bool\n", "-> fn(u32) -> [u8; 4] where u8: Copy\n")
         for head in ("f<T>(", "f<'a, T: Fn(u32) -> bool>(", "f<const N: usize>(x: [u8; N], "):
             self.green(source.replace("f(", head), LINE)
 
@@ -158,11 +155,8 @@ class ContractCheckTest(unittest.TestCase):
             self.green(block + SAME + "}", LINE)
 
     def test_same_function_name_twice_in_one_file_is_red(self):
-        module = "{" + "".join(function("result ≤ a", "return a;", name) for name in "fghi") + "}"
-        self.red(f"mod m {module} mod n {module}",
-                 *[f"DUPLICATE-CONTRACT src/f.rt::{name}::exact" for name in "fghi"])
-
-    # What is red?
+        self.red(f"mod m {{ {SAME} }} mod n {{ {SAME} }}", f"DUPLICATE-CONTRACT {LINE}",
+                 listed=[LINE])
 
     def test_requires_is_red(self):
         source = SAME.replace("ensures", "requires small { leb a 5 }\n    ensures")
@@ -206,6 +200,7 @@ class ContractCheckTest(unittest.TestCase):
         for source, why in [
                 ("ensures x { a }", "line 1: a contract without a function"),
                 ("fn f() {} ensures x { a }", "line 1: a contract without a function"),
+                ("fn f(g: fn() ensures x { a }) {}", "line 1: a contract without a function"),
                 ("fn f() ensures { a } {}", "line 1: a contract needs a name and { }"),
                 ("fn f() ensures x { a };", "line 1: a contract needs a function with a body"),
                 ('"', "line 1: a text without an end"),
@@ -214,8 +209,6 @@ class ContractCheckTest(unittest.TestCase):
                 ("}", "line 1: cannot read `}`"), ("(]", "line 1: cannot read `]`"),
                 ("fn f()", "the file ends too early")]:
             self.red(source, f"UNREADABLE src/f.rt, {why}")
-
-    # The files and the list.
 
     def test_file_name_with_a_space_or_a_line_break(self):
         for name in ("two words.rt", "deep/er/ü.rt"):
@@ -242,7 +235,7 @@ class ContractCheckTest(unittest.TestCase):
         self.red(SAME, f"REPEATS-NOT-LISTED {LINE}")
 
     def test_stale_list_line_is_red(self):
-        stale = ["src/f.rt::g", "src/f.rt::g::exact", *"tuvwxyz"]
+        stale = ["src/f.rt::g", "src/f.rt::g::exact", "src/f.rt::h::exact", "src/g.rt::g::exact"]
         self.red(OTHER, *[f"LISTED-NOT-REPEATING {line}" for line in stale], listed=["", *stale])
 
     def test_duplicate_list_line_is_red(self):
@@ -268,7 +261,7 @@ class ContractCheckTest(unittest.TestCase):
     def test_this_repository_is_green_and_its_list_only_gets_shorter(self):
         self.assertEqual(self.says(ROOT)[2:], [])
         lines = (ROOT / LIST).read_text(encoding="utf-8").splitlines()
-        self.assertLessEqual(len(lines), 11)  # as many as on the first day
+        self.assertLessEqual(len(lines), 11)  # 11 on the first day, never more
 
 
 if __name__ == "__main__":

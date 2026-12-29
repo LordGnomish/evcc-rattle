@@ -36,7 +36,7 @@ BRACKETS = {"(": ")", "[": "]", "{": "}"}
 TOKEN = re.compile(r"""
     (?P<gap>     \s+ | //[^\n]* )
   | (?P<comment> /\* )
-  | (?P<text>    [bc]?r(?P<fence>\#*)".*?"(?P=fence)
+  | (?P<text>    [bc]?r(?P<hashes>\#*)".*?"(?P=hashes)
                | "(?:\\.|[^"\\])*"
                | '(?:\\.[^']*|[^'\\])' )
   | (?P<total>   \#\[total\] )
@@ -60,8 +60,7 @@ class CannotRead(Exception):
 
 def split(source):
     """Cut a file into tokens. Spaces and comments fall away."""
-    tokens = []
-    at, line = 0, 1
+    tokens, at, line = [], 0, 1
     while at < len(source):
         found = TOKEN.match(source, at)
         token = Token(found.lastgroup, found.group(), line)
@@ -106,19 +105,22 @@ def find_functions(tokens):
     """Yield every function with a contract, also inside of mod, impl and fn."""
     closed = closing_brackets(tokens)
     is_total = False
-    body = 0  # all contracts before this place have been read
+    ahead = 0  # contracts of the last function that the loop has not passed yet
     for at, token in enumerate(tokens):
         if token.kind == "total":
             is_total = True
         elif token.text in ("{", "}", ";"):
             is_total = False  # it was for the thing that begins or ends here
-        elif token.text in CLAUSES and at >= body:
-            raise CannotRead(token, "a contract without a function")
+        elif token.text in CLAUSES:
+            if not ahead:
+                raise CannotRead(token, "a contract without a function")
+            ahead -= 1
         elif token.text == "fn" and tokens[at + 1].kind == "word":  # not fn(u32)
             end = at
             while tokens[end].text not in ("{", ";", *CLAUSES):
                 end = closed.get(end, end) + 1  # the ; in [u8; 4] ends no function
             contracts, body = read_contracts(tokens, closed, end)
+            ahead = len(contracts)
             if contracts:
                 yield Function(tokens[at + 1].text, is_total, tokens[at:end],
                                contracts, tokens[body + 1:closed[body] + 1])
@@ -146,8 +148,7 @@ class Reader:
 
     def __init__(self, tokens, signs, words):
         self.tokens = list(tokens)  # the last one ends the expression
-        self.signs = signs
-        self.words = words
+        self.signs, self.words = signs, words
 
     def read(self):
         tree = self.read_signs(0)
@@ -187,7 +188,7 @@ class Reader:
 
 def same_form(sign, *parts):
     """One tree for everything that says the same."""
-    sign = {"≡": "==", "≤": "<="}.get(sign, sign)
+    sign = {"≡": "==", "≤": "<="}.get(sign, sign)  # only a contract has ≡ and ≤
     if sign == "!=":  # a != b is !(a == b)
         return ("!", same_form("==", *parts))
     if sign in (">", ">="):  # a > b is b < a
@@ -275,7 +276,7 @@ def check_list(file, repeating, red):
     except OSError as problem:
         red.append(f"MISSING-LIST {problem}")
         return
-    listed = [line for line in text.splitlines() if line.strip()]
+    listed = [line for line in text.splitlines() if line]
     for line in sorted(set(repeating) ^ set(listed)):
         word = "REPEATS-NOT-LISTED" if line in repeating else "LISTED-NOT-REPEATING"
         red.append(f"{word} {line}")
