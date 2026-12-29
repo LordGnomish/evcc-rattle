@@ -183,7 +183,7 @@ SRC_CASES = [
      [KEY, KEY], "DUPLICATE-LINE", ()),
     ("list_line_with_two_parts_is_red",
      {"src/f.rt": fn_src("result ≡ a", "return a;")},
-     ["src/f.rt::f"], "BAD-LINE", ()),
+     ["src/f.rt::f"], "LISTED-NOT-REPEATING", ()),
 ]
 
 

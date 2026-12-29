@@ -1,468 +1,310 @@
-#!/usr/bin/env python3
-"""Find .rt contracts that only repeat their function, and check the list.
+"""Find contracts that only repeat their function.
 
-Reads every .rt file known to git in --folder (default ".").  An
-`ensures NAME { result ≡ E }` contract repeats its function when the body
-is only `return R;` and E and R are the same tree: eqb a b ~ a == b,
-ltb a b ~ a < b, leb a b ~ a <= b, a > b ~ b < a, a >= b ~ b <= a,
-a != b ~ !(a == b), not e ~ !e, == sides may swap, parentheses do not
-count, && and || chains flatten left to right, and 0xff, 255 and 2_5_5u8
-are one number.  Exit 0 means nothing is red.  Red means: a requires, a
-contracted function without #[total], anything the parser cannot read, a
-repeating contract missing from --list, a stale, malformed or duplicated
-list line, or two contracts with one line.  Not understanding is never
-green.
+    pub fn fits(a: u32, b: u32) -> bool
+        ensures exact { result ≡ leb a b }
+    {
+        return a <= b;
+    }
+
+Such a contract says nothing new: a mistake in the function is in it as well.
+The script reads every .rt file that git knows. The contracts that repeat today
+stand in scripts/contracts-that-repeat.txt. That list only gets shorter.
+
+    python3 scripts/check_contracts.py
+    python3 scripts/check_contracts.py --folder ../other --list other.txt
+
+It ends with 1 and says what is red: a contract that repeats and is not in the
+list, a line of the list that is no longer true, a requires, a function with a
+contract and without #[total], and everything that the script cannot read.
 """
-
 import argparse
 import os
 import re
 import subprocess
 import sys
+from collections import namedtuple
+from pathlib import Path
 
-ARITY = {"eqb": 2, "ltb": 2, "leb": 2, "not": 1, "cond": 3, "min": 2}
-CMP_OPS = {"==", "!=", "<", ">", "<=", ">=", "≡"}
-LEVELS = [{"||"}, {"&&"}, CMP_OPS, {"|"}, {"^"}, {"&"},
-          {"<<", ">>"}, {"+", "-"}, {"*", "/", "%"}]
-FLAT = {"&&", "||", "+", "*", "&", "|", "^"}
-UNICODE_OPS = {"≡": "≡", "≤": "<=", "≥": ">=", "≠": "!=", "×": "*"}
-TWO_OPS = {"&&", "||", "==", "!=", "<=", ">=", "->", "<<", ">>"}
-ONE_OPS = set("(){}[];,:.!&|^+-*/%<>#=?")
-SUFFIXES = {"u", "i", "u8", "u16", "u32", "u64", "usize",
-            "i8", "i16", "i32", "i64", "isize", "f32", "f64"}
-ITEM_STARTERS = {"struct", "enum", "impl", "trait", "const", "static",
-                 "type", "mod", "use", "let", "extern"}
-NUM_RE = re.compile(r"0[xX][0-9A-Fa-f_]+|[0-9][0-9_]*")
-WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# This is all that the script can read. Anything else is red, until it stands here.
+# Signs between two parts, the weakest first:
+BODY_SIGNS = [("||",), ("&&",), ("==", "!=", "<", ">", "<=", ">=")]
+CONTRACT_SIGNS = [("×",), ("≡", "≤"), ("||",), ("&&",)]
+# Words in front of their parts, with the sign of a body and the number of parts:
+BODY_WORDS = {"!": ("!", 1)}
+CONTRACT_WORDS = {"not": ("!", 1), "eqb": ("==", 2), "ltb": ("<", 2),
+                  "leb": ("<=", 2), "min": ("min", 2), "cond": ("cond", 3)}
+CLAUSES = ("ensures", "requires")
+BRACKETS = {"(": ")", "[": "]", "{": "}"}
+TOKEN = re.compile(r"""
+    (?P<gap>     \s+ | //[^\n]* )
+  | (?P<comment> /\* )
+  | (?P<text>    [bc]?r(?P<fence>\#*)".*?"(?P=fence)
+               | "(?:\\.|[^"\\])*"
+               | '(?:\\.[^']*|[^'\\])' )
+  | (?P<total>   \#\[total\] )
+  | (?P<number>  [0-9]\w* )
+  | (?P<word>    [^\W\d]\w* )
+  | (?P<sign>    && | \|\| | [=!<>]= | . )
+""", re.DOTALL | re.VERBOSE)
+Token = namedtuple("Token", "kind text line")
+# The name is a token. The last of the tokens is the } behind the contract.
+Contract = namedtuple("Contract", "clause name tokens")
+# The head is all tokens before the contracts. The body has its } at the end.
+Function = namedtuple("Function", "name is_total head contracts body")
 
 
-class BadExpr(Exception):
-    pass
+class CannotRead(Exception):
+    """The script does not understand something. That is always red."""
+
+    def __init__(self, token, why=None):
+        super().__init__(f"line {token.line}: {why or f'cannot read `{token.text}`'}")
 
 
-def tokenize(src):
+def split(source):
+    """Cut a file into tokens. Spaces and comments fall away."""
     tokens = []
-    i = 0
-    line = 1
-    n = len(src)
-    while i < n:
-        ch = src[i]
-        if ch == "\n":
-            line += 1
-            i += 1
-        elif ch in " \t\r":
-            i += 1
-        elif src[i:i + 2] == "//":
-            while i < n and src[i] != "\n":
-                i += 1
-        elif src[i:i + 2] == "/*":
-            start = line
-            depth = 1
-            i += 2
-            while i < n and depth:
-                if src[i] == "\n":
-                    line += 1
-                elif src[i:i + 2] == "/*":
-                    depth += 1
-                    i += 1
-                elif src[i:i + 2] == "*/":
-                    depth -= 1
-                    i += 1
-                i += 1
-            if depth:
-                raise BadExpr("unterminated comment from line %d" % start)
-        elif ch == '"':
-            start = line
-            i += 1
-            while i < n and src[i] != '"':
-                if src[i] == "\\":
-                    i += 1
-                if i < n and src[i] == "\n":
-                    line += 1
-                i += 1
-            if i >= n:
-                raise BadExpr("unterminated string on line %d" % start)
-            i += 1
-            tokens.append(("str", "", line))
-        elif ch == "'":
-            m = re.match(r"(?:\\.|[^'\\])'|[A-Za-z_][A-Za-z0-9_]*",
-                         src[i + 1:])
-            if not m:
-                raise BadExpr("character %r on line %d" % (ch, line))
-            i += m.end() + 1
-        elif ch.isdigit():
-            m = NUM_RE.match(src, i)
-            text = m.group(0)
-            i = m.end()
-            m = WORD_RE.match(src, i)
-            if m:
-                if m.group(0) not in SUFFIXES:
-                    raise BadExpr("bad number on line %d" % line)
-                i = m.end()
-            clean = text.replace("_", "")
-            base = 16 if clean[:2].lower() == "0x" else 10
-            tokens.append(("num", int(clean, base), line))
-        elif ch.isalpha() or ch == "_":
-            m = WORD_RE.match(src, i)
-            tokens.append(("ident", m.group(0), line))
-            i = m.end()
-        elif src[i:i + 2] in TWO_OPS:
-            tokens.append(("op", src[i:i + 2], line))
-            i += 2
-        elif ch in UNICODE_OPS:
-            tokens.append(("op", UNICODE_OPS[ch], line))
-            i += 1
-        elif ch in ONE_OPS:
-            tokens.append(("op", ch, line))
-            i += 1
-        else:
-            raise BadExpr("character %r on line %d" % (ch, line))
+    at, line = 0, 1
+    while at < len(source):
+        found = TOKEN.match(source, at)
+        token = Token(found.lastgroup, found.group(), line)
+        end = found.end()
+        if token.text == '"':
+            raise CannotRead(token, "a text without an end")
+        if token.kind == "comment":
+            end = end_of_comment(source, at, token)
+        elif token.kind != "gap":
+            tokens.append(token)
+        line += source.count("\n", at, end)
+        at = end
     return tokens
 
 
-def group(tokens, i, collect):
-    """Skip a balanced group opened at tokens[i]; collect inner tokens."""
-    close = {"(": ")", "{": "}", "[": "]", "<": ">"}[tokens[i][1]]
+def end_of_comment(source, at, token):
+    """A comment can have comments inside. It ends when all of them have ended."""
     depth = 0
-    out = []
-    j = i
-    n = len(tokens)
-    while j < n:
-        text = tokens[j][1]
-        if text == tokens[i][1]:
-            depth += 1
-            if collect and depth > 1:
-                out.append(tokens[j])
-        elif text == close:
-            depth -= 1
-            if depth == 0:
-                return (out, j + 1) if collect else j + 1
-            if collect:
-                out.append(tokens[j])
-        elif collect:
-            out.append(tokens[j])
-        j += 1
-    raise BadExpr("missing %s opened on line %d" % (close, tokens[i][2]))
+    for mark in re.compile(r"/\*|\*/").finditer(source, at):
+        depth += 1 if mark.group() == "/*" else -1
+        if depth == 0:
+            return mark.end()
+    raise CannotRead(token, "a comment without an end")
 
 
-def parse_fn(tokens, i, pending, fline):
-    n = len(tokens)
-    j = i + 1
-    if j >= n or tokens[j][0] != "ident":
-        raise BadExpr("fn without a name on line %d" % fline)
-    name = tokens[j][1]
-    j += 1
-    if j < n and tokens[j][1] == "<":
-        j = group(tokens, j, False)
-    if j >= n or tokens[j][1] != "(":
-        raise BadExpr("fn %s has no parameter list" % name)
-    j = group(tokens, j, False)
+def closing_brackets(tokens):
+    """Where each bracket is closed, as places in the list of tokens."""
+    closed, waiting = {}, []
+    for at, token in enumerate(tokens):
+        if token.text in BRACKETS:
+            waiting.append(at)
+        elif token.text in BRACKETS.values():
+            if not waiting or BRACKETS[tokens[waiting[-1]].text] != token.text:
+                raise CannotRead(token)
+            closed[waiting.pop()] = at
+    if waiting:
+        raise CannotRead(tokens[waiting[-1]], "a bracket that nothing closes")
+    return closed
+
+
+def find_functions(tokens):
+    """Yield every function with a contract, also inside of mod, impl and fn."""
+    closed = closing_brackets(tokens)
+    is_total = False
+    body = 0  # all contracts before this place have been read
+    for at, token in enumerate(tokens):
+        if token.kind == "total":
+            is_total = True
+        elif token.text in ("{", "}", ";"):
+            is_total = False  # it was for the thing that begins or ends here
+        elif token.text in CLAUSES and at >= body:
+            raise CannotRead(token, "a contract without a function")
+        elif token.text == "fn" and tokens[at + 1].kind == "word":  # not fn(u32)
+            end = at
+            while tokens[end].text not in ("{", ";", *CLAUSES):
+                end = closed.get(end, end) + 1  # the ; in [u8; 4] ends no function
+            contracts, body = read_contracts(tokens, closed, end)
+            if contracts:
+                yield Function(tokens[at + 1].text, is_total, tokens[at:end],
+                               contracts, tokens[body + 1:closed[body] + 1])
+
+
+def read_contracts(tokens, closed, at):
+    """The contracts that begin here, and the place of the { behind them."""
     contracts = []
-    if j < n and tokens[j][1] == "->":
-        j += 1
-        while j < n and tokens[j][1] not in ("{", "ensures", "requires"):
-            j += 1
-    while j < n and tokens[j][1] in ("ensures", "requires"):
-        kw = tokens[j][1]
-        j += 1
-        if j >= n or tokens[j][0] != "ident":
-            raise BadExpr("fn %s: %s without a contract name" % (name, kw))
-        cname, cline = tokens[j][1], tokens[j][2]
-        j += 1
-        if j >= n or tokens[j][1] != "{":
-            raise BadExpr(
-                "fn %s: %s %s has no { on line %d" % (name, kw, cname, cline))
-        ctoks, j = group(tokens, j, True)
-        contracts.append((kw, cname, ctoks, cline))
-    if j >= n or tokens[j][1] != "{":
-        raise BadExpr("fn %s has no body" % name)
-    body, j = group(tokens, j, True)
-    return {"name": name, "line": fline, "total": "total" in pending,
-            "contracts": contracts, "body": body}, j
+    while tokens[at].text in CLAUSES:
+        if tokens[at + 2].text != "{":
+            raise CannotRead(tokens[at], "a contract needs a name and { }")
+        end = closed[at + 2] + 1
+        contracts.append(Contract(tokens[at].text, tokens[at + 1], tokens[at + 3:end]))
+        at = end
+    if contracts and tokens[at].text != "{":
+        raise CannotRead(tokens[at], "a contract needs a function with a body")
+    return contracts, at
 
 
-def skip_item(tokens, i):
-    """Consume an item after its starter word: to ; or a balanced group."""
-    n = len(tokens)
-    while i < n:
-        text = tokens[i][1]
-        if text == "{":
-            return group(tokens, i, False)
-        if text == ";":
-            return i + 1
-        if text == "#":
-            return i
-        if tokens[i][0] == "ident" and \
-                (text == "fn" or text in ITEM_STARTERS):
-            return i
-        i += 1
-    return i
+class Reader:
+    """Makes a tree of one expression. (a) is the same tree as a.
+
+    A tree is a tuple: first the name of the thing, then its parts.
+    """
+
+    def __init__(self, tokens, signs, words):
+        self.tokens = list(tokens)  # the last one ends the expression
+        self.signs = signs
+        self.words = words
+
+    def read(self):
+        tree = self.read_signs(0)
+        if len(self.tokens) > 1:
+            raise CannotRead(self.tokens[0])
+        return tree
+
+    def read_signs(self, strength):
+        """What stands between weak signs is read with the stronger ones first."""
+        if strength == len(self.signs):
+            return self.read_part()
+        tree = self.read_signs(strength + 1)
+        while self.tokens[0].text in self.signs[strength]:
+            sign = self.tokens.pop(0).text
+            tree = same_form(sign, tree, self.read_signs(strength + 1))
+            if sign not in ("&&", "||", "×"):
+                break  # nobody can say what a < b < c is
+        return tree
+
+    def read_part(self):
+        token = self.tokens.pop(0)
+        if token.kind == "number":
+            return (value_of(token),)
+        if token.text in self.words:
+            sign, count = self.words[token.text]
+            return same_form(sign, *[self.read_part() for _ in range(count)])
+        if token.kind == "word":
+            return (token.text,)
+        if token.text != "(":
+            raise CannotRead(token)
+        tree = self.read_signs(0)
+        end = self.tokens.pop(0)
+        if end.text != ")":
+            raise CannotRead(end)
+        return tree
 
 
-def take_attr(tokens, i, pending, line):
-    j = i + 1
-    if j < len(tokens) and tokens[j][1] == "!":
-        j += 1
-    if j >= len(tokens) or tokens[j][1] != "[":
-        raise BadExpr("# without [ on line %d" % line)
-    depth = 0
-    name = None
-    while j < len(tokens):
-        text = tokens[j][1]
-        if text == "[":
-            depth += 1
-        elif text == "]":
-            depth -= 1
-            if depth == 0:
-                pending.append(name)
-                return j + 1
-        elif name is None and tokens[j][0] == "ident":
-            name = tokens[j][1]
-        j += 1
-    raise BadExpr("unterminated attribute on line %d" % line)
+def same_form(sign, *parts):
+    """One tree for everything that says the same."""
+    sign = {"≡": "==", "≤": "<="}.get(sign, sign)
+    if sign == "!=":  # a != b is !(a == b)
+        return ("!", same_form("==", *parts))
+    if sign in (">", ">="):  # a > b is b < a
+        return (sign.replace(">", "<"), *reversed(parts))
+    if sign == "==":  # a == b is b == a
+        return (sign, frozenset(parts))
+    if sign in ("&&", "||"):  # (a && b) && c is a && (b && c)
+        left, right = (part[1:] if part[0] == sign else (part,) for part in parts)
+        return (sign, *left, *right)
+    return (sign, *parts)
 
 
-def parse_items(tokens):
-    fns = []
-    pending = []
-    i = 0
-    n = len(tokens)
-    while i < n:
-        kind, text, line = tokens[i]
-        if kind == "op" and text == "#":
-            i = take_attr(tokens, i, pending, line)
-        elif kind == "ident" and text in ITEM_STARTERS:
-            pending = []
-            i = skip_item(tokens, i + 1)
-        elif kind == "ident" and text == "fn":
-            fn, i = parse_fn(tokens, i, pending, line)
-            pending = []
-            fns.append(fn)
-        elif kind == "op" and text in ("{", "}"):
-            raise BadExpr("unbalanced brace on line %d" % line)
-        else:
-            i += 1
-    return fns
+def value_of(token):
+    """255, 0xff and 2_5_5u8 are the same number."""
+    try:
+        return int(re.sub("_|[iu](8|16|32|64|128|size)$", "", token.text), base=0)
+    except ValueError:
+        raise CannotRead(token)
 
 
-class ExprParser:
-    """One contract or one return expression, over pre-cut tokens."""
+def returned(body):
+    """The tokens of R if the body is only `return R;` or only `R`, else None."""
+    if body[0].text == "return":
+        return body[1:-1] if body[-2].text == ";" else body[1:]
+    if any(token.text in ("{", ";") for token in body):
+        return None
+    return body
 
-    def __init__(self, tokens, where):
-        self.tokens = tokens
-        self.pos = 0
-        self.where = where
 
-    def _take(self, text):
-        if self.pos < len(self.tokens) and self.tokens[self.pos][1] == text:
-            self.pos += 1
-            return True
+def repeats(function, contract):
+    """Is it `result ≡ E` for a function that only returns the same as E?"""
+    known = {token.text for token in function.head + function.body}
+    known.update(CONTRACT_WORDS, ("result", "true", "false"))
+    for token in contract.tokens:
+        if token.kind == "word" and token.text not in known:
+            raise CannotRead(token, f"nobody knows the word `{token.text}`")
+    claim = Reader(contract.tokens, CONTRACT_SIGNS, CONTRACT_WORDS).read()
+    answer = returned(function.body)
+    if answer is None:
+        return False
+    answer = Reader(answer, BODY_SIGNS, BODY_WORDS).read()
+    return claim == same_form("≡", ("result",), answer)
+
+
+def judge(function, contract, line, red):
+    """Say whether the contract repeats. What is wrong with it goes into red."""
+    if not function.is_total:
+        red.append(f"NO-TOTAL {line}, line {contract.name.line}")
+    if contract.clause == "requires":
+        red.append(f"REQUIRES {line}, line {contract.name.line}")
+    try:
+        return repeats(function, contract)
+    except CannotRead as problem:
+        red.append(f"UNREADABLE {line}, {problem}")
         return False
 
-    def parse(self):
-        node = self._level(0)
-        if self.pos < len(self.tokens):
-            bad = self.tokens[self.pos]
-            raise BadExpr("%s: unexpected token %r on line %d"
-                          % (self.where, bad[1], bad[2]))
-        return node
 
-    def _level(self, index):
-        # One precedence level per entry of LEVELS, tightest last.
-        if index == len(LEVELS):
-            return self._atom()
-        node = self._level(index + 1)
-        while self.pos < len(self.tokens) and \
-                self.tokens[self.pos][1] in LEVELS[index]:
-            op = self.tokens[self.pos][1]
-            self.pos += 1
-            node = ("op", op, [node, self._level(index + 1)])
-        return node
-
-    def _atom(self):
-        if self.pos >= len(self.tokens):
-            raise BadExpr("%s: expression ends early" % self.where)
-        kind, text, line = self.tokens[self.pos]
-        if text == "(":
-            self.pos += 1
-            node = self._level(0)
-            if not self._take(")"):
-                raise BadExpr("%s: missing ) on line %d" % (self.where, line))
-            return node
-        if text == "!":
-            self.pos += 1
-            return ("call", "not", [self._atom()])
-        if kind in ("num", "str"):
-            self.pos += 1
-            return (kind, text)
-        if kind != "ident":
-            raise BadExpr("%s: unexpected token %r on line %d"
-                          % (self.where, text, line))
-        self.pos += 1
-        if text in ARITY:
-            return ("call", text, [self._arg() for _ in range(ARITY[text])])
-        if self.pos < len(self.tokens) and \
-                self.tokens[self.pos][0] in ("ident", "num"):
-            raise BadExpr("%s: unknown word %r on line %d"
-                          % (self.where, text, line))
-        return ("var", text)
-
-    def _arg(self):
-        # An argument is one word, one number, or one pair of parentheses.
-        if self.pos >= len(self.tokens):
-            raise BadExpr("%s: expression ends early" % self.where)
-        kind, text, line = self.tokens[self.pos]
-        if text == "(":
-            self.pos += 1
-            node = self._level(0)
-            if not self._take(")"):
-                raise BadExpr("%s: missing ) on line %d" % (self.where, line))
-            return node
-        if kind in ("num", "ident"):
-            self.pos += 1
-            return ("num" if kind == "num" else "var", text)
-        raise BadExpr("%s: bad argument on line %d" % (self.where, line))
+def check_file(folder, file, red):
+    """Yield the line of every contract in the file, and whether it repeats."""
+    try:
+        source = (folder / file).read_text(encoding="utf-8")
+        for function in find_functions(split(source)):
+            for contract in function.contracts:
+                line = f"{file}::{function.name}::{contract.name.text}"
+                yield line, judge(function, contract, line, red)
+    except IndexError:
+        red.append(f"UNREADABLE {file}, the file ends too early")
+    except (OSError, UnicodeError, CannotRead) as problem:
+        red.append(f"UNREADABLE {file}, {problem}")
 
 
-def norm(node):
-    tag = node[0]
-    if tag in ("num", "var", "str"):
-        return node
-    if tag == "call":
-        name = node[1]
-        kids = [norm(x) for x in node[2]]
-        if name == "eqb":
-            return ("==", tuple(sorted(kids, key=repr)))
-        if name == "ltb":
-            return ("<", tuple(kids))
-        if name == "leb":
-            return ("<=", tuple(kids))
-        if name == "not":
-            return ("!", (kids[0],))
-        return ("call", name, tuple(kids))
-    op = node[1]
-    kids = [norm(x) for x in node[2]]
-    if op == "==":
-        return ("==", tuple(sorted(kids, key=repr)))
-    if op == "!=":
-        return ("!", (("==", tuple(sorted(kids, key=repr))),))
-    if op in (">", ">="):
-        return ("<" if op == ">" else "<=", (kids[1], kids[0]))
-    if op in FLAT:
-        flat = []
-        for k in kids:
-            flat.extend(k[1] if k[0] == op else [k])
-        return (op, tuple(flat))
-    return (op, tuple(kids))
+def rt_files(folder, red):
+    """The .rt files that git knows. With -z it does not change their names."""
+    git = subprocess.run(["git", "-C", folder, "ls-files", "-z"], capture_output=True)
+    if git.returncode:
+        red.append(f"GIT-ERROR {git.stderr.decode().strip()}")
+    names = os.fsdecode(git.stdout).split("\0")
+    return [name for name in names if name.endswith(".rt")]
 
 
-def single_return(body, where):
-    # None means the body is not "return R;".  A "return R;" the parser
-    # cannot read raises BadExpr: that is red, not green.
-    if len(body) >= 3 and body[0][0] == "ident" and \
-            body[0][1] == "return" and body[-1][1] == ";":
-        return ExprParser(body[1:-1], where).parse()
-    return None
-
-
-def collect(folder):
-    contracts = []
-    problems = []
-    proc = subprocess.run(["git", "-C", folder, "ls-files"],
-                          capture_output=True, text=True)
-    if proc.returncode != 0:
-        problems.append("GIT-ERROR %s: %s" % (folder, proc.stderr.strip()))
-        return contracts, problems
-    for rel in sorted(f for f in proc.stdout.splitlines()
-                      if f.endswith(".rt")):
-        path = os.path.join(folder, rel)
-        try:
-            with open(path, encoding="utf-8") as fh:
-                src = fh.read()
-        except OSError as exc:
-            problems.append("UNREADABLE %s: %s" % (rel, exc))
-            continue
-        try:
-            fns = parse_items(tokenize(src))
-        except BadExpr as exc:
-            problems.append("UNREADABLE %s: %s" % (rel, exc))
-            continue
-        for fn in fns:
-            for kw, cname, ctoks, cline in fn["contracts"]:
-                contracts.append((rel, fn, kw, cname, ctoks, cline))
-    return contracts, problems
-
-
-def analyze(contracts, problems):
-    repeating = set()
-    seen = set()
-    for rel, fn, kw, cname, ctoks, cline in contracts:
-        key = "%s::%s::%s" % (rel, fn["name"], cname)
-        if key in seen:
-            problems.append("DUPLICATE-CONTRACT %s" % key)
-            continue
-        seen.add(key)
-        if not fn["total"]:
-            problems.append("NO-TOTAL %s::%s" % (rel, fn["name"]))
-        if kw == "requires":
-            problems.append("REQUIRES %s" % key)
-            continue
-        try:
-            ctree = ExprParser(ctoks, key).parse()
-            rtree = single_return(fn["body"], key)
-        except BadExpr as exc:
-            problems.append("UNREADABLE %s" % exc)
-            continue
-        if rtree is None:
-            continue
-        t = norm(ctree)
-        if t[0] == "≡" and len(t[1]) == 2 \
-                and t[1][0] == ("var", "result") \
-                and t[1][1] == norm(rtree):
-            repeating.add(key)
-    return repeating
-
-
-def check_list(list_path, repeating, problems):
-    if not os.path.exists(list_path):
-        problems.append("MISSING-LIST %s" % list_path)
+def check_list(file, repeating, red):
+    """The list has to name every contract that repeats, once and in order."""
+    try:
+        text = file.read_text(encoding="utf-8")
+    except OSError as problem:
+        red.append(f"MISSING-LIST {problem}")
         return
-    with open(list_path, encoding="utf-8") as fh:
-        rows = [(ln, s.strip()) for ln, s in
-                enumerate(fh.read().splitlines(), 1) if s.strip()]
-    seen = {}
-    for ln, text in rows:
-        if text in seen:
-            problems.append("DUPLICATE-LINE %s:%d: %s" % (list_path, ln, text))
-        else:
-            seen[text] = ln
-        parts = text.split("::")
-        if len(parts) != 3 or any(not p for p in parts):
-            problems.append("BAD-LINE %s:%d: %s" % (list_path, ln, text))
-            continue
-        if text not in repeating:
-            problems.append("LISTED-NOT-REPEATING %s" % text)
-    for key in sorted(repeating):
-        if key not in seen:
-            problems.append("REPEATS-NOT-LISTED %s" % key)
+    listed = [line for line in text.splitlines() if line.strip()]
+    for line in sorted(set(repeating) ^ set(listed)):
+        word = "REPEATS-NOT-LISTED" if line in repeating else "LISTED-NOT-REPEATING"
+        red.append(f"{word} {line}")
+    for before, line in zip(listed, listed[1:]):
+        if line == before:
+            red.append(f"DUPLICATE-LINE {line}")
+        if line < before:
+            red.append(f"NOT-IN-ORDER {line}")
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--folder", default=".")
-    parser.add_argument("--list", default=None)
-    args = parser.parse_args(argv)
-    folder = os.path.abspath(args.folder)
-    list_path = os.path.abspath(args.list) if args.list \
-        else os.path.join(folder, "scripts", "contracts-that-repeat.txt")
-    contracts, problems = collect(folder)
-    repeating = analyze(contracts, problems)
-    check_list(list_path, repeating, problems)
-    print("contracts: %d" % len(contracts))
-    print("repeating: %d" % len(repeating))
-    for problem in problems:
-        print(problem)
-    return 1 if problems else 0
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--folder", type=Path, default=Path("."))
+    parser.add_argument("--list", type=Path)
+    options = parser.parse_args()
+    red = []
+    found = [pair for file in rt_files(options.folder, red)
+             for pair in check_file(options.folder, file, red)]
+    lines = [line for line, _ in found]
+    repeating = [line for line, does_repeat in found if does_repeat]
+    red += [f"DUPLICATE-CONTRACT {line}"
+            for line in sorted(set(lines)) if lines.count(line) > 1]
+    check_list(options.list or options.folder / "scripts/contracts-that-repeat.txt",
+               repeating, red)
+    print(f"contracts: {len(lines)}", f"repeating: {len(repeating)}", *red, sep="\n")
+    return 1 if red else 0
 
 
 if __name__ == "__main__":
