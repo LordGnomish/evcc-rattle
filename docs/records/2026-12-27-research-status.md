@@ -1,3 +1,11 @@
+# Record of 2026-12-27: where the research stood, and what was in the draft
+
+This page belongs to one day and is not changed later. What is true today stands on the [front page](../../README.md).
+The text below was the first part of the page RESEARCH_STATUS.md, word for word. In it, README.md means the front page of that day.
+The rest of that page is left out: a table about single products, and advice for new devices.
+
+---
+
 # Research status and reproducibility
 
 Snapshot reviewed 2026-12-27. This page separates the default branch and the unmerged native experiment. It does not update the status of the moving research branch automatically.
@@ -33,16 +41,3 @@ These are source-defined targets on the pinned draft, not a new successful run. 
 ## Scope and acceptance boundary
 
 This project is research, not a supported evcc replacement. No releases, production service, commissioning, or live control are established by the evidence below. A green native test is not a hardware test; conditional foreign assertions are not universal proofs. Never connect these examples to a real device or publish real endpoints, credentials, VINs, time series or home configurations.
-
-| Candidate area | What exists in research | What is not established |
-|---|---|---|
-| Energy planning | Synthetic tariff horizon, battery reserve/target, shared EV and battery budget, physical slot checks, forecast/chronology, AC balance and historical cost | Authenticated fresh forecast/tariff/meter inputs, actual topology, physical commissioning and complete control loop |
-| go-e | Strict bounded status decoder, Modbus framing research, fixed HTTP loopback and separate constrained direct-read transport candidate | Actual charger identity/firmware, measured current and power, real transport admission, any write or scheduling command |
-| Tesla | Identity-bound normalized usable SoC and charge-limit/freshness policies, synthetic vehicle-to-charger pairing | Authorized Fleet integration, actual pairing, measured power; no wake, vehicle commands or V2H |
-| Other EV/PHEV | Charger-level proposal logic can be tested independently of a vehicle maker | Vehicle-specific SoC, usable capacity, charge limit or departure readiness must come from an independently verified source; never infer identity from plug state |
-| SMA | Typed word/sentinel decoding, profile admission, Modbus loopback and synthetic reserve accounting | Exact installed device/register map, meter coverage, firmware, write semantics; device BMS, grid and islanding protections remain authoritative |
-| IDM | Conditional electrical input-power decoding, profile admission and optional heat-intent logic | Installed NAVIGATOR version, exact address/encoding/word order/measurement scope; no heat-pump command. Native frost/hygiene/defrost/compressor protections remain authoritative |
-
-The iDM manufacturer's [NAVIGATOR 2.0 technical document 812184 Rev.13](https://www.idm-energie.at/wp-content/uploads/2021/04/tu_de_812184_myiDMenergy_PV_Variable-Stromtarife_Navigator-2.0-2.pdf#page=15) documents read-only heat-pump consumption in kW, register label 4122. The [GLT extract](https://www.idm-energie.at/wp-content/uploads/2021/04/iDM-Schnittstelle-GLT.pdf) identifies it as an input register. This does not resolve installed profile, PDU offset, unit identifier, register width/encoding/word order. Obtain the exact vendor document and installed version before a separately approved read-only pilot. Unsupported, stale or missing data are unknown, not zero. No address scans, blind endian experiments, firmware changes or writes.
-
-For a new device contribution: provide an official versioned protocol reference and licence/redistribution constraints; synthetic or redacted fixtures with independent expected output; bounds, malformed, missing, stale and identity-negative cases; a read-only adapter and explicit provenance. Do not equate reported limits with measured power. Keep private deployment configuration outside this repository. Require repeatable native and reference tests, evidence keyed to exact commits, and a separate owner-approved read-only commissioning gate. Production promotion would additionally require authenticated inputs, one writer, rollback, safety review and measured physical verification. Missing evidence is HOLD.
