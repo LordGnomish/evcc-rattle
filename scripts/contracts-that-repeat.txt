@@ -1,0 +1,11 @@
+src/adapters.rt::frame_matches_read::exact
+src/adapters.rt::goe_connected::exact
+src/adapters.rt::goe_power_valid::exact
+src/adapters.rt::idm_power_usable::exact
+src/adapters.rt::sma_s32_available::exact
+src/adapters.rt::sma_u32_available::exact
+src/adapters.rt::tesla_soc_usable::exact
+src/adapters.rt::zehnder_link_healthy::exact
+src/lib.rt::may_refresh::exact
+src/lib.rt::vehicle_needs_charge::exact
+src/lib.rt::ventilation_boost_allowed::exact
