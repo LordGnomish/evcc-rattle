@@ -114,7 +114,7 @@ class ContractCheckTest(unittest.TestCase):
 
     def test_leq_contract_never_repeats(self):
         for contract in ("result ≤ a", "result ≤ a × result ≤ b × result ≤ min a 3",
-                         "result ≡ a × result ≤ b", "b ≡ a"):
+                         "result ≡ a × result ≤ b"):
             self.does_not_repeat(contract, "return a;")
 
     def test_other_ways_to_write_the_same(self):
@@ -264,8 +264,9 @@ class ContractCheckTest(unittest.TestCase):
     def test_function_that_loses_its_contract_is_red(self):
         base = files(SAME + "trait T { fn f(a: u32) -> bool; }", LINE)
         for contract in ("true", "a ≡ a", "result ≡ result", "result ≤ result"):
-            self.pull_request(base, files(function(contract, "return b;")),
-                              LOST.format("src/f.rt::f"))
+            says_nothing = files(function(contract, "return b;"))
+            for before in (base, files("")):  # also when the function is new
+                self.pull_request(before, says_nothing, f"SAYS-NOTHING {LINE}")
         for now, place in [(files(SILENT), "src/f.rt::f"), (files(SILENT, file="m.rt"), "m.rt::f"),
                            (files(SILENT.replace("fn f", "fn g")), "src/f.rt::g")]:
             self.pull_request(base, now, LOST.format(place))

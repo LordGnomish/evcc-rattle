@@ -11,6 +11,7 @@ proof that a contract says something.
 It reads every .rt file that git knows. The contracts that repeat today stand in
 scripts/contracts-that-repeat.txt. That list only gets shorter: in a pull request
 it counts as it stands in the base. The file stays, also when it is empty.
+Nothing excuses a contract such as `true`, which says nothing at all.
 
     python3 scripts/check_contracts.py --folder ../other --list other.txt
 
@@ -205,10 +206,13 @@ def judge(function, contract, line, red):
     if contract.clause == "requires":
         red.append(f"REQUIRES {line}, line {contract.name.line}")
     try:
-        return line, what_it_says(function, contract)
+        says = what_it_says(function, contract)
     except CannotRead as problem:
         red.append(f"UNREADABLE {line}, {problem}")
         return line, "more"
+    if says == "nothing" and contract.clause == "ensures":
+        red.append(f"SAYS-NOTHING {line}")
+    return line, says
 
 def look_at(names, read, red):
     """Yield every function of the .rt files: its place, its body, its contracts."""
@@ -259,11 +263,10 @@ def check_lost(allowed, before, today, red):
     old = {line.rpartition("::")[0] for line in allowed}
     gone = old - {place for place, _, _ in today}
     bodies = [body for place, body, contracts in before if contracts and place in gone]
-    speaking = {place for place, _, contracts in today
-                if any(says != "nothing" for _, says in contracts)}
+    with_contract = {place for place, _, contracts in today if contracts}
     for place, body, _ in today:
         moved = body in bodies and place not in [name for name, _, _ in before]
-        if place not in speaking and (place in old or moved):
+        if place not in with_contract and (place in old or moved):
             red.append(f"LOST-CONTRACT {place}: a function without a contract is no repair")
 
 def main():
