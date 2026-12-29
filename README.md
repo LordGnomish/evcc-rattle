@@ -20,7 +20,7 @@ Nobody should connect it to a device today.
   It says when the car and the battery should charge.
 - A server for AI programs. They can ask it whether a plan stays within the limits.
 - Decoders. They turn the raw answers of some devices into values.
-- Checkers. For very small cases they try every possible plan and find the cheapest one.
+- Checkers for very small cases. They can try every possible plan and so find the cheapest one.
 
 Only the rules are written in Rattle, the rest is written in Python. All data is made up.
 Tests try all of this. They run on GitHub for every change that somebody proposes.
@@ -68,5 +68,5 @@ Use made-up data only. Never send an address, a password or a measured value of 
 
 ## Licence
 
-[Apache-2.0](LICENSE). The project does not belong to SMA, evcc, Tesla or any maker of a device,
-and not to Anthropic, the authors of Rattle. It is made with the help of AI.
+[Apache-2.0](LICENSE). The project does not belong to SMA, evcc, Tesla or any maker of a device.
+It does not belong to Anthropic either, the authors of Rattle. It is made with the help of AI.

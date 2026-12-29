@@ -20,13 +20,13 @@ It refuses everything else. It knows the two ways to read a value, and no way to
 The code has one example of each kind. The documents of the makers are the source of the facts.
 
 - Inverter with a battery: the decoder turns raw numbers into values and knows the sign for "no value".
-  It does not know which number holds the power or the charge level, so it always says that they are not available.
+  It does not know which number holds the power or the charge level. So for these it always says: not available.
   Source: [SMA, Modbus](https://files.sma.de/downloads/SMAModbus-ennexOS-TI-en-14.pdf).
 - Charger for electric cars: it reads whether a car is plugged in, whether it charges, the power, and the
   version of the software.
   Source: [go-e, values for Modbus](https://github.com/goecharger/go-eCharger-API-v2/blob/main/modbus-en.md).
-- Heat pump: the maker names a value for the electric power. How this value is written is not confirmed,
-  so the decoder always says that it is not available.
+- Heat pump: the maker names a value for the electric power. It is not confirmed how a device writes this value down.
+  So the decoder always says: not available.
   Sources: [iDM, technical document](https://www.idm-energie.at/wp-content/uploads/2021/04/tu_en_812584_myiDM_energy-Navigator-2.0.pdf),
   [iDM, changing prices, in German](https://www.idm-energie.at/wp-content/uploads/2021/04/tu_de_812184_myiDMenergy_PV_Variable-Stromtarife_Navigator-2.0-2.pdf#page=15),
   [iDM, building control, in German](https://www.idm-energie.at/wp-content/uploads/2021/04/iDM-Schnittstelle-GLT.pdf).

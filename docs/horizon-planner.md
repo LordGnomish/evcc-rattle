@@ -12,8 +12,8 @@ One file with made-up values. [examples/horizon.synthetic.json](../examples/hori
   The steps follow world time (UTC), so the change to summer time does not disturb them.
 - Each step has the power of the sun, the power that the house needs, the limit for the car,
   and the prices for buying and selling.
-- For the whole time there are the limits of the house and the grid, the size and the losses of the battery,
-  and how much energy the car needs by when.
+- For the whole time there are the limits of the house and the grid, and the size and the losses of the battery.
+  The file also says how much energy the car needs, and by when.
 
 The planner refuses a file that does not say `"synthetic": true`, which means made-up.
 It also refuses a file in which a field is missing or unknown.
@@ -43,13 +43,18 @@ The answer has a `status`:
 - `feasible`: there is a plan. `selected` is its name, and `plan` has every step.
   `comparison_cost_nano_eur` has the cost of each plan that it made, in billionths of a euro.
   `savings_vs_baseline_nano_eur` says how much cheaper the plan is than charging the car at once.
-- `infeasible`: the wish does not fit into the limits. `reasons` says why.
+- `infeasible`: it finds no plan that keeps to the limits. `reasons` says why.
 - `blocked`: planning is not allowed now. For example, the house is cut off from the grid, or a price is too old.
 
 ## What it leaves out
 
-The planner knows nothing about the single phases of the house connection, the least power that a car needs to charge,
-the wear of the battery, fees for peak power, or how sure a forecast is. So its plans are not for a real home.
+The plans are not for a real home. The planner knows nothing about these things:
+
+- the single phases of the house connection
+- the least power that a car needs to charge
+- the wear of the battery
+- fees for peak power
+- how sure a forecast is
 
 ## The exact checkers
 
