@@ -1,3 +1,10 @@
+# Record of 2026-12-26: rules and examples for the exact checkers
+
+This page belongs to one day and is not changed later. What is true today stands in [The planner](../horizon-planner.md).
+The text below was the page docs/bounded-oracle-spec.md, word for word. When it was written, the checkers were not there yet.
+
+---
+
 # Bounded exhaustive benchmark and Rattle oracle gate
 
 Status: **source-only proposed specification; not implemented or executed**.
