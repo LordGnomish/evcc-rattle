@@ -66,8 +66,8 @@ def load_body(name, source=None):
                 python_call = f"return {called}({', '.join(arguments)})"
                 translated.append("    " * level + python_call)
                 continue
-            # Brackets may group. No other call is in this subset.
-            if re.search(rf"{IDENTIFIER}\(", line):
+            # Brackets may group. No other call is in this subset, also none with a space in it.
+            if re.search(rf"\b(?!(?:if|return)\b){IDENTIFIER}\s*\(", line):
                 reject(line)
             if not re.fullmatch(r"[a-zA-Z0-9_ !&|<>=;{}()\-]+", line):
                 reject(line)
@@ -238,7 +238,7 @@ class ReturnCallTests(unittest.TestCase):
 
     def test_a_call_with_one_name_is_no_exception(self):
         helper = "fn helper(b: u32) -> u32 {\n    return b;\n}\n"
-        for statement in ("let x = helper(a);", "return 1 - helper(a);", "if helper(a) > b {"):
+        for statement in ("let x = helper(a);", "return 1 - helper(a);", "if helper(a) > b {", "let x = helper (a);"):
             with self.subTest(statement=statement):
                 self.assert_rejected(source_for(statement, helper), statement)
 
