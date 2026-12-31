@@ -1,0 +1,5 @@
+# What builds this package. It brings nothing that runs. The version is the one in pyproject.toml. The job `reference`
+# installs it only with this hash and builds the package with it, and the shared check `known-holes` asks every day
+# whether it has a known hole.
+setuptools==84.2.1 \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

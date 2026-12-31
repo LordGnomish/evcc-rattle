@@ -1,0 +1,26 @@
+# GitHub can compare the libraries only for a pull request, so this job has a workflow of its own and needs no condition.
+name: Dependency review
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  dependency-review:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Supported dependency graph change vulnerability gate (PR only)
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
+        with:
+          vulnerability-check: true
+          license-check: false
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          warn-only: false
+          comment-summary-in-pr: never
+      - name: Scope statement
+        run: echo "Only supported PR dependency graph deltas; no native compiler/runtime SCA or full existing-dependency historical clearance. License policy needs separate approval."

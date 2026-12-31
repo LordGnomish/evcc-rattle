@@ -1,5 +1,6 @@
 import pathlib
 import tempfile
+import tomllib
 import unittest
 from check_repository import checked_path, inventory, check_archive
 class ScopeTests(unittest.TestCase):
@@ -22,6 +23,10 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(result["python_declared_build_requirement_count"],1)
             self.assertEqual(result["native_compiler_execution"],"not run by source-security workflow")
             self.assertEqual(len(result["dependency_and_compiler_manifest_digests"][0]["sha256"]),64)
+    def test_what_builds_the_package_has_one_version(self):
+        root=pathlib.Path(__file__).resolve().parents[1]
+        asked=[line.split()[0] for line in (root/"requirements.txt").read_text().splitlines() if line and line[0] not in "# "]
+        self.assertEqual(asked,tomllib.loads((root/"pyproject.toml").read_text())["build-system"]["requires"])
     def test_archive_missing_or_extra_denied(self):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d);(root/"a.py").write_text("synthetic")
