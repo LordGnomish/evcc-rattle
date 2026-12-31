@@ -1,0 +1,52 @@
+# Every repository has this file as .github/workflows/gates.yml. It comes from gates/caller.yml in LordGnomish/.github.
+# Only the commit behind each @ and the machine are filled in, the same in all places. The job gates looks after that.
+name: Gates
+
+on:
+  pull_request:
+    branches: [main] # A part that goes into another branch first gets these checks when it is turned to main.
+    types: [opened, synchronize, reopened, edited] # edited, because the base of a pull request can change
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: 41 3 * * *
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    steps:
+      # It counts what a pull request adds, and it is red for anything else. So the step has an if, but never the job.
+      - if: github.event_name == 'pull_request'
+        uses: LordGnomish/.github/size@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: LordGnomish/.github/secrets@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+
+  workflows:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: LordGnomish/.github/workflows@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+
+  known-holes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: LordGnomish/.github/known-holes@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+
+  gates:
+    runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: LordGnomish/.github/gates@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40

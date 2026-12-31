@@ -14,7 +14,6 @@ concurrency:
   cancel-in-progress: true
 jobs:
   source-security:
-    if: github.repository == 'LordGnomish/evcc-rattle' && github.event.repository.private == false
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     outputs:
@@ -107,35 +106,14 @@ jobs:
           echo "DAST not applicable to this synthetic source-only baseline (no deployed test service)."
           echo "Native Rattle/Blood/AnTT SAST and runtime/compiler SCA/SBOM are not established by this workflow."
           echo "No release, artifact signing, production or device access."
-  dependency-review:
-    needs: source-security
-    if: github.event_name == 'pull_request' && github.repository == 'LordGnomish/evcc-rattle' && github.event.repository.private == false
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Supported dependency graph change vulnerability gate (PR only)
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec
-        with:
-          vulnerability-check: true
-          license-check: false
-          fail-on-severity: high
-          fail-on-scopes: runtime, development, unknown
-          warn-only: false
-          comment-summary-in-pr: never
-      - name: Scope statement
-        run: echo "Only supported PR dependency graph deltas; no native compiler/runtime SCA or full existing-dependency historical clearance. License policy needs separate approval."
   codeql-python:
     needs: source-security
-    if: needs.source-security.outputs.python == 'true' && github.repository == 'LordGnomish/evcc-rattle' && github.event.repository.private == false
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read
-      security-events: write
+      security-events: write # CodeQL puts what it finds on the page for code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -158,7 +136,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-      security-events: write
+      security-events: write # CodeQL puts what it finds on the page for code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
