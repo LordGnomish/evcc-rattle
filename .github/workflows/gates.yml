@@ -21,7 +21,7 @@ jobs:
     steps:
       # It counts what a pull request adds, and it is red for anything else. So the step has an if, but never the job.
       - if: github.event_name == 'pull_request'
-        uses: LordGnomish/.github/size@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+        uses: LordGnomish/.github/size@3eee50baad01d4958a38a57be81461764234878e
 
   secrets:
     runs-on: ubuntu-24.04
@@ -30,23 +30,23 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: LordGnomish/.github/secrets@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+      - uses: LordGnomish/.github/secrets@3eee50baad01d4958a38a57be81461764234878e
 
   workflows:
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: LordGnomish/.github/workflows@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+      - uses: LordGnomish/.github/workflows@3eee50baad01d4958a38a57be81461764234878e
 
   known-holes:
     runs-on: ubuntu-24.04
     steps:
-      - uses: LordGnomish/.github/known-holes@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+      - uses: LordGnomish/.github/known-holes@3eee50baad01d4958a38a57be81461764234878e
 
   gates:
     runs-on: ubuntu-24.04
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: LordGnomish/.github/gates@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40
+      - uses: LordGnomish/.github/gates@3eee50baad01d4958a38a57be81461764234878e

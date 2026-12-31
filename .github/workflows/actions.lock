@@ -8,7 +8,7 @@ workflows:
         - 'actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec'
     '.github/workflows/gates.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'lordgnomish/.github@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40'
+        - 'lordgnomish/.github@3eee50baad01d4958a38a57be81461764234878e'
     '.github/workflows/reference-tests.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
@@ -48,9 +48,9 @@ dependencies:
         commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
-    'lordgnomish/.github@07ebeb81cc1231c8c0878e16a0a2840d9f6aca40':
-        ref: 'architect/C16-the-gates-six-parts'
-        commit: 'sha1-07ebeb81cc1231c8c0878e16a0a2840d9f6aca40'
+    'lordgnomish/.github@3eee50baad01d4958a38a57be81461764234878e':
+        ref: 'main'
+        commit: 'sha1-3eee50baad01d4958a38a57be81461764234878e'
         owner_id: 67068186
         repo_id: 1516354077
         uses:
