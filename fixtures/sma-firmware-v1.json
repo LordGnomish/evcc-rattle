@@ -1,0 +1,1229 @@
+{
+  "schema": 1,
+  "source": "https://files.sma.de/downloads/SMAModbus-ennexOS-TI-en-14.pdf",
+  "scope": "Generic FW BCD major/minor, raw build and release code. Recognized code not compatibility/stability.",
+  "cases": [
+    {
+      "name": "fw_1",
+      "high": 261,
+      "low": 2564,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 10,
+        "release_code": 4,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_2",
+      "high": 0,
+      "low": 0,
+      "expected": {
+        "status": 2,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_3",
+      "high": 1,
+      "low": 1,
+      "expected": {
+        "status": 2,
+        "major": 0,
+        "minor": 1,
+        "build": 0,
+        "release_code": 1,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_4",
+      "high": 515,
+      "low": 17666,
+      "expected": {
+        "status": 2,
+        "major": 2,
+        "minor": 3,
+        "build": 69,
+        "release_code": 2,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_5",
+      "high": 39321,
+      "low": 39171,
+      "expected": {
+        "status": 2,
+        "major": 99,
+        "minor": 99,
+        "build": 153,
+        "release_code": 3,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_6",
+      "high": 4660,
+      "low": 22021,
+      "expected": {
+        "status": 2,
+        "major": 12,
+        "minor": 34,
+        "build": 86,
+        "release_code": 5,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_7",
+      "high": 9,
+      "low": 2304,
+      "expected": {
+        "status": 2,
+        "major": 0,
+        "minor": 9,
+        "build": 9,
+        "release_code": 0,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_8",
+      "high": 2304,
+      "low": 36865,
+      "expected": {
+        "status": 2,
+        "major": 9,
+        "minor": 0,
+        "build": 144,
+        "release_code": 1,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_9",
+      "high": 36873,
+      "low": 2306,
+      "expected": {
+        "status": 2,
+        "major": 90,
+        "minor": 9,
+        "build": 9,
+        "release_code": 2,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_10",
+      "high": 2313,
+      "low": 3,
+      "expected": {
+        "status": 2,
+        "major": 9,
+        "minor": 9,
+        "build": 0,
+        "release_code": 3,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_11",
+      "high": 261,
+      "low": 2566,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 10,
+        "release_code": 6,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_12",
+      "high": 261,
+      "low": 2567,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 10,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_13",
+      "high": 261,
+      "low": 2815,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 10,
+        "release_code": 255,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_14",
+      "high": 261,
+      "low": 2688,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 10,
+        "release_code": 128,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_15",
+      "high": 4294967295,
+      "low": 0,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_16",
+      "high": 65535,
+      "low": 65535,
+      "expected": {
+        "status": 1,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_17",
+      "high": 65535,
+      "low": 4,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_18",
+      "high": 0,
+      "low": 65535,
+      "expected": {
+        "status": 2,
+        "major": 0,
+        "minor": 0,
+        "build": 255,
+        "release_code": 255,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_19",
+      "high": 64005,
+      "low": 2564,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_20",
+      "high": 2565,
+      "low": 2564,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_21",
+      "high": 61445,
+      "low": 2564,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_22",
+      "high": 501,
+      "low": 2564,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_23",
+      "high": 271,
+      "low": 2564,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_24",
+      "high": 421,
+      "low": 2564,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_25",
+      "high": 261,
+      "low": 43524,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 170,
+        "release_code": 4,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_26",
+      "high": 261,
+      "low": 2820,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 11,
+        "release_code": 4,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_27",
+      "high": 261,
+      "low": 61444,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 240,
+        "release_code": 4,
+        "known_release": true
+      }
+    },
+    {
+      "name": "fw_28",
+      "high": 261,
+      "low": 2575,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 5,
+        "build": 10,
+        "release_code": 15,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_29",
+      "high": 43981,
+      "low": 61190,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "fw_30",
+      "high": 39321,
+      "low": 39174,
+      "expected": {
+        "status": 2,
+        "major": 99,
+        "minor": 99,
+        "build": 153,
+        "release_code": 6,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_0",
+      "high": 8553,
+      "low": 5633,
+      "expected": {
+        "status": 2,
+        "major": 21,
+        "minor": 69,
+        "build": 22,
+        "release_code": 1,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_1",
+      "high": 34721,
+      "low": 27653,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_2",
+      "high": 25345,
+      "low": 37383,
+      "expected": {
+        "status": 2,
+        "major": 63,
+        "minor": 1,
+        "build": 146,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_3",
+      "high": 17261,
+      "low": 2049,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_4",
+      "high": 777,
+      "low": 19975,
+      "expected": {
+        "status": 2,
+        "major": 3,
+        "minor": 9,
+        "build": 78,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_5",
+      "high": 3881,
+      "low": 58377,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_6",
+      "high": 25481,
+      "low": 18947,
+      "expected": {
+        "status": 2,
+        "major": 63,
+        "minor": 89,
+        "build": 74,
+        "release_code": 3,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_7",
+      "high": 52197,
+      "low": 7,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_8",
+      "high": 1379,
+      "low": 34313,
+      "expected": {
+        "status": 2,
+        "major": 5,
+        "minor": 63,
+        "build": 134,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_9",
+      "high": 34721,
+      "low": 23561,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_10",
+      "high": 9603,
+      "low": 515,
+      "expected": {
+        "status": 2,
+        "major": 25,
+        "minor": 83,
+        "build": 2,
+        "release_code": 3,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_11",
+      "high": 17261,
+      "low": 63493,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_12",
+      "high": 807,
+      "low": 48643,
+      "expected": {
+        "status": 2,
+        "major": 3,
+        "minor": 27,
+        "build": 190,
+        "release_code": 3,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_13",
+      "high": 3881,
+      "low": 54279,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_14",
+      "high": 34181,
+      "low": 47625,
+      "expected": {
+        "status": 2,
+        "major": 85,
+        "minor": 85,
+        "build": 186,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_15",
+      "high": 52197,
+      "low": 61443,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_16",
+      "high": 34051,
+      "low": 62985,
+      "expected": {
+        "status": 2,
+        "major": 85,
+        "minor": 3,
+        "build": 246,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_17",
+      "high": 34721,
+      "low": 19461,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_18",
+      "high": 25351,
+      "low": 29193,
+      "expected": {
+        "status": 2,
+        "major": 63,
+        "minor": 7,
+        "build": 114,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_19",
+      "high": 17261,
+      "low": 59393,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_20",
+      "high": 25989,
+      "low": 11779,
+      "expected": {
+        "status": 2,
+        "major": 65,
+        "minor": 85,
+        "build": 46,
+        "release_code": 3,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_21",
+      "high": 3881,
+      "low": 50181,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_22",
+      "high": 2307,
+      "low": 10753,
+      "expected": {
+        "status": 2,
+        "major": 9,
+        "minor": 3,
+        "build": 42,
+        "release_code": 1,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_23",
+      "high": 52197,
+      "low": 57347,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_24",
+      "high": 9509,
+      "low": 26113,
+      "expected": {
+        "status": 2,
+        "major": 25,
+        "minor": 25,
+        "build": 102,
+        "release_code": 1,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_25",
+      "high": 34721,
+      "low": 15365,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_26",
+      "high": 8547,
+      "low": 57863,
+      "expected": {
+        "status": 2,
+        "major": 21,
+        "minor": 63,
+        "build": 226,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_27",
+      "high": 17261,
+      "low": 55303,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_28",
+      "high": 17799,
+      "low": 40457,
+      "expected": {
+        "status": 2,
+        "major": 45,
+        "minor": 87,
+        "build": 158,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_29",
+      "high": 3881,
+      "low": 46081,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_30",
+      "high": 33063,
+      "low": 39429,
+      "expected": {
+        "status": 2,
+        "major": 81,
+        "minor": 27,
+        "build": 154,
+        "release_code": 5,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_31",
+      "high": 52197,
+      "low": 53255,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_32",
+      "high": 18693,
+      "low": 54785,
+      "expected": {
+        "status": 2,
+        "major": 49,
+        "minor": 5,
+        "build": 214,
+        "release_code": 1,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_33",
+      "high": 34721,
+      "low": 11267,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_34",
+      "high": 2439,
+      "low": 21001,
+      "expected": {
+        "status": 2,
+        "major": 9,
+        "minor": 87,
+        "build": 82,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_35",
+      "high": 17261,
+      "low": 51201,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_36",
+      "high": 34567,
+      "low": 3589,
+      "expected": {
+        "status": 2,
+        "major": 87,
+        "minor": 7,
+        "build": 14,
+        "release_code": 5,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_37",
+      "high": 3881,
+      "low": 41993,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_38",
+      "high": 10529,
+      "low": 2569,
+      "expected": {
+        "status": 2,
+        "major": 29,
+        "minor": 21,
+        "build": 10,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_39",
+      "high": 52197,
+      "low": 49161,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_40",
+      "high": 355,
+      "low": 17925,
+      "expected": {
+        "status": 2,
+        "major": 1,
+        "minor": 63,
+        "build": 70,
+        "release_code": 5,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_41",
+      "high": 34721,
+      "low": 7171,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_42",
+      "high": 10595,
+      "low": 49671,
+      "expected": {
+        "status": 2,
+        "major": 29,
+        "minor": 63,
+        "build": 194,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_43",
+      "high": 17261,
+      "low": 47107,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_44",
+      "high": 2409,
+      "low": 32263,
+      "expected": {
+        "status": 2,
+        "major": 9,
+        "minor": 69,
+        "build": 126,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_45",
+      "high": 3881,
+      "low": 37893,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_46",
+      "high": 2439,
+      "low": 31237,
+      "expected": {
+        "status": 2,
+        "major": 9,
+        "minor": 87,
+        "build": 122,
+        "release_code": 5,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_47",
+      "high": 52197,
+      "low": 45063,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_48",
+      "high": 1409,
+      "low": 46599,
+      "expected": {
+        "status": 2,
+        "major": 5,
+        "minor": 81,
+        "build": 182,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_49",
+      "high": 34721,
+      "low": 3081,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_50",
+      "high": 35171,
+      "low": 12807,
+      "expected": {
+        "status": 2,
+        "major": 89,
+        "minor": 63,
+        "build": 50,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_51",
+      "high": 17261,
+      "low": 43017,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_52",
+      "high": 34697,
+      "low": 60937,
+      "expected": {
+        "status": 2,
+        "major": 87,
+        "minor": 89,
+        "build": 238,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_53",
+      "high": 3881,
+      "low": 33795,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_54",
+      "high": 17253,
+      "low": 59913,
+      "expected": {
+        "status": 2,
+        "major": 43,
+        "minor": 65,
+        "build": 234,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_55",
+      "high": 52197,
+      "low": 40961,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_56",
+      "high": 17251,
+      "low": 9731,
+      "expected": {
+        "status": 2,
+        "major": 43,
+        "minor": 63,
+        "build": 38,
+        "release_code": 3,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_57",
+      "high": 34721,
+      "low": 64513,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_58",
+      "high": 26921,
+      "low": 41481,
+      "expected": {
+        "status": 2,
+        "major": 69,
+        "minor": 29,
+        "build": 162,
+        "release_code": 9,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_59",
+      "high": 17261,
+      "low": 38917,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_60",
+      "high": 1895,
+      "low": 24069,
+      "expected": {
+        "status": 2,
+        "major": 7,
+        "minor": 67,
+        "build": 94,
+        "release_code": 5,
+        "known_release": true
+      }
+    },
+    {
+      "name": "oracle_61",
+      "high": 3881,
+      "low": 29703,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_62",
+      "high": 25445,
+      "low": 23047,
+      "expected": {
+        "status": 2,
+        "major": 63,
+        "minor": 65,
+        "build": 90,
+        "release_code": 7,
+        "known_release": false
+      }
+    },
+    {
+      "name": "oracle_63",
+      "high": 52197,
+      "low": 36865,
+      "expected": {
+        "status": 0,
+        "major": 0,
+        "minor": 0,
+        "build": 0,
+        "release_code": 0,
+        "known_release": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,366 @@
+#![targets("x86_64-linux")]
+
+#[derive(Copy, Clone)]
+pub struct ChronologicalBudgetInput {
+    pub capacity: i64,
+    pub reserve: i64,
+    pub soc: i64,
+    pub slot1_pv_low: i64,
+    pub slot1_demand_high: i64,
+    pub slot2_pv_low: i64,
+    pub slot2_demand_high: i64,
+    pub slot1_complete: bool,
+    pub slot1_verified: bool,
+    pub slot2_complete: bool,
+    pub slot2_verified: bool,
+}
+
+#[derive(Copy, Clone)]
+pub struct ChronologicalBudgetOutput {
+    pub code: u8,
+    pub start_required: i64,
+    pub slot2_required: i64,
+    pub infeasible_suffix_slot: u8,
+    pub additional: i64,
+}
+
+fn chronological_budget_invalid() -> ChronologicalBudgetOutput {
+    return ChronologicalBudgetOutput {
+        code: 2,
+        start_required: 0,
+        slot2_required: 0,
+        infeasible_suffix_slot: 0,
+        additional: 0,
+    };
+}
+
+fn chronological_budget_infeasible(
+    infeasible_suffix_slot: u8,
+) -> ChronologicalBudgetOutput {
+    return ChronologicalBudgetOutput {
+        code: 3,
+        start_required: 0,
+        slot2_required: 0,
+        infeasible_suffix_slot: infeasible_suffix_slot,
+        additional: 0,
+    };
+}
+
+pub fn chronological_budget_evaluate(
+    x: ChronologicalBudgetInput,
+) -> ChronologicalBudgetOutput {
+    if x.capacity <= 0
+        || x.capacity > 100000000
+        || x.reserve < 0
+        || x.reserve > 100000000
+        || x.soc < 0
+        || x.soc > 100000000
+        || x.slot1_pv_low < 0
+        || x.slot1_pv_low > 100000000
+        || x.slot1_demand_high < 0
+        || x.slot1_demand_high > 100000000
+        || x.slot2_pv_low < 0
+        || x.slot2_pv_low > 100000000
+        || x.slot2_demand_high < 0
+        || x.slot2_demand_high > 100000000
+    {
+        return chronological_budget_invalid();
+    }
+
+    if x.reserve > x.capacity || x.soc > x.capacity {
+        return chronological_budget_invalid();
+    }
+
+    if !x.slot1_complete
+        || !x.slot1_verified
+        || !x.slot2_complete
+        || !x.slot2_verified
+    {
+        return chronological_budget_invalid();
+    }
+
+    let Some(slot2_net) = x
+        .slot2_demand_high
+        .checked_sub(x.slot2_pv_low)
+    else {
+        return chronological_budget_invalid();
+    };
+
+    let Some(slot2_candidate) = x.reserve.checked_add(slot2_net) else {
+        return chronological_budget_invalid();
+    };
+
+    let mut r2 = x.reserve;
+    if slot2_candidate > r2 {
+        r2 = slot2_candidate;
+    }
+
+    if r2 > x.capacity {
+        return chronological_budget_infeasible(2);
+    }
+
+    let Some(slot1_net) = x
+        .slot1_demand_high
+        .checked_sub(x.slot1_pv_low)
+    else {
+        return chronological_budget_invalid();
+    };
+
+    let Some(slot1_candidate) = r2.checked_add(slot1_net) else {
+        return chronological_budget_invalid();
+    };
+
+    let mut r1 = x.reserve;
+    if slot1_candidate > r1 {
+        r1 = slot1_candidate;
+    }
+
+    if r1 > x.capacity {
+        return chronological_budget_infeasible(1);
+    }
+
+    let mut additional = 0i64;
+    if r1 > x.soc {
+        let Some(value) = r1.checked_sub(x.soc) else {
+            return chronological_budget_invalid();
+        };
+        additional = value;
+    }
+
+    return ChronologicalBudgetOutput {
+        code: 1,
+        start_required: r1,
+        slot2_required: r2,
+        infeasible_suffix_slot: 0,
+        additional: additional,
+    };
+}
+
+fn chronological_budget_test_input() -> ChronologicalBudgetInput {
+    return ChronologicalBudgetInput {
+        capacity: 100,
+        reserve: 10,
+        soc: 100,
+        slot1_pv_low: 0,
+        slot1_demand_high: 0,
+        slot2_pv_low: 0,
+        slot2_demand_high: 0,
+        slot1_complete: true,
+        slot1_verified: true,
+        slot2_complete: true,
+        slot2_verified: true,
+    };
+}
+
+fn chronological_budget_is_feasible(x:ChronologicalBudgetInput,start_required:i64,slot2_required:i64,additional:i64)->bool {
+    let y=chronological_budget_evaluate(x);
+    return y.code==1 && y.start_required==start_required && y.slot2_required==slot2_required && y.infeasible_suffix_slot==0 && y.additional==additional;
+}
+
+fn chronological_budget_is_invalid(x:ChronologicalBudgetInput)->bool {
+    let y=chronological_budget_evaluate(x);
+    return y.code==2 && y.start_required==0 && y.slot2_required==0 && y.infeasible_suffix_slot==0 && y.additional==0;
+}
+
+fn chronological_budget_is_infeasible(x:ChronologicalBudgetInput,infeasible_suffix_slot:u8)->bool {
+    let y=chronological_budget_evaluate(x);
+    return y.code==3 && y.start_required==0 && y.slot2_required==0 && y.infeasible_suffix_slot==infeasible_suffix_slot && y.additional==0;
+}
+
+#[test]
+fn chronological_budget_test_identical_totals_sun_then_need() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_pv_low = 80;
+    x.slot1_demand_high = 20;
+    x.slot2_pv_low = 0;
+    x.slot2_demand_high = 70;
+    assert!(chronological_budget_is_feasible(x, 20, 80, 0));
+}
+
+#[test]
+fn chronological_budget_test_identical_totals_need_then_sun() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_pv_low = 0;
+    x.slot1_demand_high = 70;
+    x.slot2_pv_low = 80;
+    x.slot2_demand_high = 20;
+    assert!(chronological_budget_is_feasible(x, 80, 10, 0));
+}
+
+#[test]
+fn chronological_budget_test_late_shortage_impossible_capacity() {
+    let mut x = chronological_budget_test_input();
+    x.slot2_demand_high = 100;
+    assert!(chronological_budget_is_infeasible(x, 2));
+}
+
+#[test]
+fn chronological_budget_test_early_shortage_after_feasible_slot2() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_demand_high = 100;
+    x.slot2_demand_high = 20;
+    assert!(chronological_budget_is_infeasible(x, 1));
+}
+
+#[test]
+fn chronological_budget_test_exact_capacity_is_feasible() {
+    let mut x = chronological_budget_test_input();
+    x.soc = 90;
+    x.slot2_demand_high = 90;
+    assert!(chronological_budget_is_feasible(x, 100, 100, 10));
+}
+
+#[test]
+fn chronological_budget_test_reserve_floor_with_zero_slots() {
+    let mut x = chronological_budget_test_input();
+    x.reserve = 20;
+    x.soc = 15;
+    assert!(chronological_budget_is_feasible(x, 20, 20, 5));
+}
+
+#[test]
+fn chronological_budget_test_reserve_floor_after_large_surpluses() {
+    let mut x = chronological_budget_test_input();
+    x.reserve = 20;
+    x.soc = 0;
+    x.slot1_pv_low = 100;
+    x.slot2_pv_low = 100;
+    assert!(chronological_budget_is_feasible(x, 20, 20, 20));
+}
+
+#[test]
+fn chronological_budget_test_no_additional_when_soc_covers_start() {
+    let mut x = chronological_budget_test_input();
+    x.reserve = 20;
+    x.soc = 80;
+    assert!(chronological_budget_is_feasible(x, 20, 20, 0));
+}
+
+#[test]
+fn chronological_budget_test_no_forecast_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_complete = false;
+    x.slot1_verified = false;
+    x.slot2_complete = false;
+    x.slot2_verified = false;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_missing_slot1_complete_flag() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_complete = false;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_missing_slot1_verified_flag() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_verified = false;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_missing_slot2_complete_flag() {
+    let mut x = chronological_budget_test_input();
+    x.slot2_complete = false;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_missing_slot2_verified_flag() {
+    let mut x = chronological_budget_test_input();
+    x.slot2_verified = false;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_negative_capacity_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.capacity = -1;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_negative_reserve_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.reserve = -1;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_negative_soc_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.soc = -1;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_negative_forecast_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_pv_low = -1;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_zero_capacity_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.capacity = 0;
+    x.reserve = 0;
+    x.soc = 0;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_reserve_above_capacity_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.reserve = 101;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_soc_above_capacity_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.soc = 101;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_above_maximum_bound_is_invalid() {
+    let mut x = chronological_budget_test_input();
+    x.slot2_demand_high = 100000001;
+    assert!(chronological_budget_is_invalid(x));
+}
+
+#[test]
+fn chronological_budget_test_maximum_bounds_are_accepted() {
+    let mut x = chronological_budget_test_input();
+    x.capacity = 100000000;
+    x.reserve = 100000000;
+    x.soc = 100000000;
+    x.slot1_pv_low = 100000000;
+    x.slot1_demand_high = 100000000;
+    x.slot2_pv_low = 100000000;
+    x.slot2_demand_high = 100000000;
+    assert!(chronological_budget_is_feasible(x,100000000,100000000,0));
+}
+
+#[test]
+fn chronological_budget_test_canonical_denial() {
+    let mut x = chronological_budget_test_input();
+    x.capacity = 50;
+    x.reserve = 40;
+    x.soc = 50;
+    x.slot2_demand_high = 20;
+    assert!(chronological_budget_is_infeasible(x, 2));
+}
+
+#[test]
+fn chronological_budget_test_surplus_cannot_offset_later_shortage() {
+    let mut x = chronological_budget_test_input();
+    x.slot1_pv_low = 100;
+    x.slot1_demand_high = 0;
+    x.slot2_pv_low = 0;
+    x.slot2_demand_high = 100;
+    assert!(chronological_budget_is_infeasible(x, 2));
+}

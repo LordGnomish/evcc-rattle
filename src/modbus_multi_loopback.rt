@@ -1,0 +1,40 @@
+#![targets("x86_64-linux")]
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
+use modbus_read_frame::parse_read_frame;
+
+/// Lab-only IPv4 loopback; fixed read function, start register and transaction.
+/// The mock must close after exactly one frame. No real device address.
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let Some(a) = args.next() else { return 2; };
+    let Ok(port) = a.parse::<u16>() else { return 2; };
+    let Some(b) = args.next() else { return 2; };
+    let Ok(qty) = b.parse::<u32>() else { return 2; };
+    let Some(c) = args.next() else { return 2; };
+    let Ok(index) = c.parse::<u32>() else { return 2; };
+    if port == 0 || qty < 1 || qty > 16 || index >= qty || args.next().is_some() { return 2; }
+    if format!("{port}").as_str() != a.as_str() || format!("{qty}").as_str() != b.as_str() || format!("{index}").as_str() != c.as_str() { return 2; }
+    let expected = 9 + 2 * qty as usize;
+    if expected > 41 { return 2; }
+    let Ok(addr) = format!("127.0.0.1:{port}").parse::<SocketAddr>() else { return 2; };
+    let timeout = Duration::from_millis(200);
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, timeout) else { return 1; };
+    if stream.set_read_timeout(Some(timeout)).is_err() || stream.set_write_timeout(Some(timeout)).is_err() { return 1; }
+    let request = [0x12u8, 0x34, 0, 0, 0, 6, 1, 4, 0, 100, 0, qty as u8];
+    if stream.write_all(&request).is_err() { return 1; }
+    let mut frame = [0u8; 41];
+    if stream.read_exact(&mut frame[..expected]).is_err() { return 1; }
+    let mut trailing = [0u8; 1];
+    let Ok(n) = stream.read(&mut trailing) else { return 1; };
+    if n != 0 { return 1; }
+    let result = parse_read_frame(expected as u32, 0x1234, 1, 4, qty, index, frame);
+    if !result.valid { return 1; }
+    let value = result.value;
+    println!("{{\"value\":{value},\"fixture_only\":true}}");
+    return 0;
+}

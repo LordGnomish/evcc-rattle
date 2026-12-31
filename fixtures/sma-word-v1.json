@@ -1,0 +1,1879 @@
+{
+  "schema": 1,
+  "source": "https://files.sma.de/downloads/SMAModbus-ennexOS-TI-en-14.pdf",
+  "scope": "Generic numerical SMA wire types (sections 3.4.3/5/6). Raw sign/magnitude and explicit decimal scale. Unknown tag not interpreted; all-ones tag is conservatively missing. No model-specific register mapping.",
+  "cases": [
+    {
+      "name": "s16_zero_scale2",
+      "type": 1,
+      "count": 1,
+      "scale": 2,
+      "words": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 2
+      }
+    },
+    {
+      "name": "s16_pos_max_7fff",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        32767,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "32767",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s16_min_non_nan_8001",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        32769,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "32767",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s16_nan_8000",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        32768,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 1,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s16_neg_one_ffff_scale1",
+      "type": 1,
+      "count": 1,
+      "scale": 1,
+      "words": [
+        65535,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "1",
+        "scale": 1
+      }
+    },
+    {
+      "name": "s16_endian_1234",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        4660,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "4660",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s16_endian_3412",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        13330,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "13330",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s32_max_7fffffff",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        32767,
+        65535,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "2147483647",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s32_min_non_nan_80000001",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        32768,
+        1,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "2147483647",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s32_nan_80000000",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        32768,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 1,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s32_neg_one_ffffffff",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        65535,
+        65535,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "1",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s32_msw_first_00010002",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "65538",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s32_word_reversed_00020001",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        2,
+        1,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "131073",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u16_zero",
+      "type": 3,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u16_max_non_nan_fffe_scale3",
+      "type": 3,
+      "count": 1,
+      "scale": 3,
+      "words": [
+        65534,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "65534",
+        "scale": 3
+      }
+    },
+    {
+      "name": "u16_nan_ffff",
+      "type": 3,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        65535,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 1,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u16_same_bits_as_s16_nan_8000",
+      "type": 3,
+      "count": 1,
+      "scale": 4,
+      "words": [
+        32768,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "32768",
+        "scale": 4
+      }
+    },
+    {
+      "name": "u32_max_non_nan_fffffffe",
+      "type": 4,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        65535,
+        65534,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "4294967294",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u32_nan_ffffffff",
+      "type": 4,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        65535,
+        65535,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 1,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u32_same_bits_as_s32_nan_80000000",
+      "type": 4,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        32768,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "2147483648",
+        "scale": 2
+      }
+    },
+    {
+      "name": "tag_nan_00fffffd",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        255,
+        65533,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 1,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "tag_all_ones_missing",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        65535,
+        65535,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 1,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "tag_adjacent_above_sentinel_valid_00fffffe",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        255,
+        65534,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "16777214",
+        "scale": 0
+      }
+    },
+    {
+      "name": "tag_sentinel_bits_valid_in_u32",
+      "type": 4,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        255,
+        65533,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "16777213",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u64_zero",
+      "type": 6,
+      "count": 4,
+      "scale": 0,
+      "words": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u64_nan_all_ones",
+      "type": 6,
+      "count": 4,
+      "scale": 0,
+      "words": [
+        65535,
+        65535,
+        65535,
+        65535
+      ],
+      "expected": {
+        "status": 1,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u64_max_non_nan_scale4",
+      "type": 6,
+      "count": 4,
+      "scale": 4,
+      "words": [
+        65535,
+        65535,
+        65535,
+        65534
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "18446744073709551614",
+        "scale": 4
+      }
+    },
+    {
+      "name": "u64_above_signed_max_8000000000000000",
+      "type": 6,
+      "count": 4,
+      "scale": 0,
+      "words": [
+        32768,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "9223372036854775808",
+        "scale": 0
+      }
+    },
+    {
+      "name": "u64_word_order_0001000200030004",
+      "type": 6,
+      "count": 4,
+      "scale": 1,
+      "words": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "281483566841860",
+        "scale": 1
+      }
+    },
+    {
+      "name": "invalid_s32_count_too_small_with_zero_tail",
+      "type": 2,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_u16_count_too_large_with_zero_tail",
+      "type": 3,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        7,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_s16_nonzero_tail_word2",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        7,
+        0,
+        1,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_u32_nonzero_tail_word3",
+      "type": 4,
+      "count": 2,
+      "scale": 1,
+      "words": [
+        7,
+        8,
+        0,
+        9
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_scale_above_4",
+      "type": 1,
+      "count": 1,
+      "scale": 5,
+      "words": [
+        7,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_scale_negative",
+      "type": 4,
+      "count": 2,
+      "scale": -1,
+      "words": [
+        7,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_tag_nonzero_scale",
+      "type": 5,
+      "count": 2,
+      "scale": 1,
+      "words": [
+        0,
+        42,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_unknown_type_7",
+      "type": 7,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "invalid_u64_count3_with_zero_tail",
+      "type": 6,
+      "count": 3,
+      "scale": 0,
+      "words": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 0,
+        "negative": false,
+        "magnitude_decimal_string": "0",
+        "scale": 0
+      }
+    },
+    {
+      "name": "s32_twos_complement_minus2_scale4",
+      "type": 2,
+      "count": 2,
+      "scale": 4,
+      "words": [
+        65535,
+        65534,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "2",
+        "scale": 4
+      }
+    },
+    {
+      "name": "tag_adjacent_below_sentinel_valid_00fffffc",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        255,
+        65532,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "16777212",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_00",
+      "type": 1,
+      "count": 1,
+      "scale": 3,
+      "words": [
+        63573,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "1963",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_01",
+      "type": 2,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        42319,
+        53858,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "1521495454",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_02",
+      "type": 3,
+      "count": 1,
+      "scale": 1,
+      "words": [
+        17380,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "17380",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_03",
+      "type": 4,
+      "count": 2,
+      "scale": 1,
+      "words": [
+        60086,
+        25245,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "3937821341",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_04",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        44759,
+        32330,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "2933358154",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_05",
+      "type": 6,
+      "count": 4,
+      "scale": 4,
+      "words": [
+        55585,
+        8204,
+        23547,
+        41246
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "15645821817916727582",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_06",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        19968,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "19968",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_07",
+      "type": 2,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        42802,
+        23785,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "1489871639",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_08",
+      "type": 3,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        15107,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "15107",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_09",
+      "type": 4,
+      "count": 2,
+      "scale": 1,
+      "words": [
+        12845,
+        28072,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "841837992",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_10",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        60698,
+        22961,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "3977927089",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_11",
+      "type": 6,
+      "count": 4,
+      "scale": 1,
+      "words": [
+        1884,
+        64267,
+        5358,
+        55157
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "530574881137284981",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_12",
+      "type": 1,
+      "count": 1,
+      "scale": 1,
+      "words": [
+        29039,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "29039",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_13",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        61305,
+        21124,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "277261692",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_14",
+      "type": 3,
+      "count": 1,
+      "scale": 4,
+      "words": [
+        4694,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "4694",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_15",
+      "type": 4,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        11256,
+        65271,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "737738487",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_16",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        15937,
+        684,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1044447916",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_17",
+      "type": 6,
+      "count": 4,
+      "scale": 1,
+      "words": [
+        40475,
+        48318,
+        15621,
+        2720
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "11392907207617350304",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_18",
+      "type": 1,
+      "count": 1,
+      "scale": 4,
+      "words": [
+        44242,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "21294",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_19",
+      "type": 2,
+      "count": 2,
+      "scale": 3,
+      "words": [
+        47060,
+        49443,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "1210793693",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_20",
+      "type": 3,
+      "count": 1,
+      "scale": 1,
+      "words": [
+        15693,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "15693",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_21",
+      "type": 4,
+      "count": 2,
+      "scale": 3,
+      "words": [
+        19719,
+        42682,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1292347066",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_22",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        4604,
+        17707,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "301745451",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_23",
+      "type": 6,
+      "count": 4,
+      "scale": 4,
+      "words": [
+        39054,
+        18069,
+        59120,
+        19855
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "10992801350096539023",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_24",
+      "type": 1,
+      "count": 1,
+      "scale": 4,
+      "words": [
+        49305,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "16231",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_25",
+      "type": 2,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        18995,
+        2550,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1244858870",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_26",
+      "type": 3,
+      "count": 1,
+      "scale": 3,
+      "words": [
+        9368,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "9368",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_27",
+      "type": 4,
+      "count": 2,
+      "scale": 1,
+      "words": [
+        61834,
+        13153,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "4052366177",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_28",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        61499,
+        43102,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "4030441566",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_29",
+      "type": 6,
+      "count": 4,
+      "scale": 2,
+      "words": [
+        62501,
+        5952,
+        41375,
+        33394
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "17592493085749641842",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_30",
+      "type": 1,
+      "count": 1,
+      "scale": 3,
+      "words": [
+        15988,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "15988",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_31",
+      "type": 2,
+      "count": 2,
+      "scale": 1,
+      "words": [
+        5062,
+        55405,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "331798637",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_32",
+      "type": 3,
+      "count": 1,
+      "scale": 4,
+      "words": [
+        13607,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "13607",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_33",
+      "type": 4,
+      "count": 2,
+      "scale": 3,
+      "words": [
+        17393,
+        27804,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1139895452",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_34",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        60462,
+        17845,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "3962455477",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_35",
+      "type": 6,
+      "count": 4,
+      "scale": 1,
+      "words": [
+        39824,
+        14767,
+        39746,
+        8633
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "11209522898912027065",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_36",
+      "type": 1,
+      "count": 1,
+      "scale": 2,
+      "words": [
+        59475,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "6061",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_37",
+      "type": 2,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        23549,
+        27960,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1543335224",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_38",
+      "type": 3,
+      "count": 1,
+      "scale": 1,
+      "words": [
+        25386,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "25386",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_39",
+      "type": 4,
+      "count": 2,
+      "scale": 3,
+      "words": [
+        47084,
+        21083,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "3085718107",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_40",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        15173,
+        29664,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "994407392",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_41",
+      "type": 6,
+      "count": 4,
+      "scale": 3,
+      "words": [
+        5567,
+        10258,
+        10313,
+        5396
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1567015253798622484",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_42",
+      "type": 1,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        17254,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "17254",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_43",
+      "type": 2,
+      "count": 2,
+      "scale": 3,
+      "words": [
+        20360,
+        11591,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1334324551",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_44",
+      "type": 3,
+      "count": 1,
+      "scale": 3,
+      "words": [
+        37137,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "37137",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_45",
+      "type": 4,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        2411,
+        4046,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "158011342",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_46",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        41008,
+        13775,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "2687514063",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_47",
+      "type": 6,
+      "count": 4,
+      "scale": 3,
+      "words": [
+        10466,
+        4825,
+        24164,
+        38515
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "2945937831054579315",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_48",
+      "type": 1,
+      "count": 1,
+      "scale": 4,
+      "words": [
+        53021,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "12515",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_49",
+      "type": 2,
+      "count": 2,
+      "scale": 3,
+      "words": [
+        20311,
+        42186,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1331143882",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_50",
+      "type": 3,
+      "count": 1,
+      "scale": 3,
+      "words": [
+        35468,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "35468",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_51",
+      "type": 4,
+      "count": 2,
+      "scale": 1,
+      "words": [
+        61342,
+        4709,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "4020114021",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_52",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        39391,
+        40370,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "2581568946",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_53",
+      "type": 6,
+      "count": 4,
+      "scale": 0,
+      "words": [
+        57705,
+        15284,
+        45955,
+        17158
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "16242579178380280582",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_54",
+      "type": 1,
+      "count": 1,
+      "scale": 4,
+      "words": [
+        36904,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "28632",
+        "scale": 4
+      }
+    },
+    {
+      "name": "oracle_55",
+      "type": 2,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        45978,
+        28209,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "1281724879",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_56",
+      "type": 3,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        33675,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "33675",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_57",
+      "type": 4,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        62453,
+        62672,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "4092982480",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_58",
+      "type": 5,
+      "count": 2,
+      "scale": 0,
+      "words": [
+        34434,
+        37881,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "2256704505",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_59",
+      "type": 6,
+      "count": 4,
+      "scale": 1,
+      "words": [
+        44292,
+        21651,
+        53462,
+        53821
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "12467182662309040701",
+        "scale": 1
+      }
+    },
+    {
+      "name": "oracle_60",
+      "type": 1,
+      "count": 1,
+      "scale": 3,
+      "words": [
+        57207,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": true,
+        "magnitude_decimal_string": "8329",
+        "scale": 3
+      }
+    },
+    {
+      "name": "oracle_61",
+      "type": 2,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        29377,
+        44332,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "1925295404",
+        "scale": 2
+      }
+    },
+    {
+      "name": "oracle_62",
+      "type": 3,
+      "count": 1,
+      "scale": 0,
+      "words": [
+        19262,
+        0,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "19262",
+        "scale": 0
+      }
+    },
+    {
+      "name": "oracle_63",
+      "type": 4,
+      "count": 2,
+      "scale": 2,
+      "words": [
+        7456,
+        11775,
+        0,
+        0
+      ],
+      "expected": {
+        "status": 2,
+        "negative": false,
+        "magnitude_decimal_string": "488648191",
+        "scale": 2
+      }
+    }
+  ]
+}

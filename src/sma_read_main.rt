@@ -1,0 +1,79 @@
+#![targets("x86_64-linux")]
+use sma_read_gate::sma_read_gate;
+#[unconfined]
+fn main() -> u8 {
+    let mut args=std::env::args();
+    let _=args.next();
+    let Some(a0)=args.next() else { return 2; };
+    let Ok(profile)=a0.parse::<u32>() else { return 2; };
+    if format!("{profile}").as_str()!=a0.as_str() { return 2; }
+    let Some(a1)=args.next() else { return 2; };
+    let Ok(observed_profile)=a1.parse::<u32>() else { return 2; };
+    if format!("{observed_profile}").as_str()!=a1.as_str() { return 2; }
+    let Some(a2)=args.next() else { return 2; };
+    let Ok(device)=a2.parse::<u32>() else { return 2; };
+    if format!("{device}").as_str()!=a2.as_str() { return 2; }
+    let Some(a3)=args.next() else { return 2; };
+    let Ok(observed_device)=a3.parse::<u32>() else { return 2; };
+    if format!("{observed_device}").as_str()!=a3.as_str() { return 2; }
+    let Some(a4)=args.next() else { return 2; };
+    let Ok(firmware)=a4.parse::<u32>() else { return 2; };
+    if format!("{firmware}").as_str()!=a4.as_str() { return 2; }
+    let Some(a5)=args.next() else { return 2; };
+    let Ok(observed_firmware)=a5.parse::<u32>() else { return 2; };
+    if format!("{observed_firmware}").as_str()!=a5.as_str() { return 2; }
+    let Some(a6)=args.next() else { return 2; };
+    let Ok(fresh)=a6.parse::<u32>() else { return 2; };
+    if format!("{fresh}").as_str()!=a6.as_str() { return 2; }
+    let Some(a7)=args.next() else { return 2; };
+    let Ok(auth)=a7.parse::<u32>() else { return 2; };
+    if format!("{auth}").as_str()!=a7.as_str() { return 2; }
+    let Some(a8)=args.next() else { return 2; };
+    let Ok(hold)=a8.parse::<u32>() else { return 2; };
+    if format!("{hold}").as_str()!=a8.as_str() { return 2; }
+    let Some(a9)=args.next() else { return 2; };
+    let Ok(f0)=a9.parse::<u32>() else { return 2; };
+    if format!("{f0}").as_str()!=a9.as_str() { return 2; }
+    let Some(a10)=args.next() else { return 2; };
+    let Ok(f1)=a10.parse::<u32>() else { return 2; };
+    if format!("{f1}").as_str()!=a10.as_str() { return 2; }
+    let Some(a11)=args.next() else { return 2; };
+    let Ok(f2)=a11.parse::<u32>() else { return 2; };
+    if format!("{f2}").as_str()!=a11.as_str() { return 2; }
+    let Some(a12)=args.next() else { return 2; };
+    let Ok(f3)=a12.parse::<u32>() else { return 2; };
+    if format!("{f3}").as_str()!=a12.as_str() { return 2; }
+    let Some(a13)=args.next() else { return 2; };
+    let Ok(f4)=a13.parse::<u32>() else { return 2; };
+    if format!("{f4}").as_str()!=a13.as_str() { return 2; }
+    let Some(a14)=args.next() else { return 2; };
+    let Ok(r0)=a14.parse::<u32>() else { return 2; };
+    if format!("{r0}").as_str()!=a14.as_str() { return 2; }
+    let Some(a15)=args.next() else { return 2; };
+    let Ok(r1)=a15.parse::<u32>() else { return 2; };
+    if format!("{r1}").as_str()!=a15.as_str() { return 2; }
+    let Some(a16)=args.next() else { return 2; };
+    let Ok(r2)=a16.parse::<u32>() else { return 2; };
+    if format!("{r2}").as_str()!=a16.as_str() { return 2; }
+    let Some(a17)=args.next() else { return 2; };
+    let Ok(r3)=a17.parse::<u32>() else { return 2; };
+    if format!("{r3}").as_str()!=a17.as_str() { return 2; }
+    let Some(a18)=args.next() else { return 2; };
+    let Ok(wildcard)=a18.parse::<u32>() else { return 2; };
+    if format!("{wildcard}").as_str()!=a18.as_str() { return 2; }
+    let Some(a19)=args.next() else { return 2; };
+    let Ok(transaction)=a19.parse::<u32>() else { return 2; };
+    if format!("{transaction}").as_str()!=a19.as_str() { return 2; }
+    if args.next().is_some() || fresh>1 || auth>1 || hold>1 || wildcard>1 { return 2; }
+    let p=sma_read_gate(profile as u64,observed_profile as u64,device as u64,observed_device as u64,firmware,observed_firmware,fresh==1,auth==1,hold==1,[f0,f1,f2,f3,f4],[r0,r1,r2,r3],wildcard==1,transaction);
+    let mut out=format!("{{\"status\":{},\"frame\":[",p.status);
+    let mut i:usize=0;
+    while i<12 {
+        if i!=0 { out.push_str(","); }
+        out.push_str(&format!("{}",p.frame[i]));
+        i=i+1;
+    }
+    out.push_str("],\"mode\":\"shadow_only\"}");
+    println!("{out}");
+    return 0;
+}

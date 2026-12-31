@@ -1,0 +1,3 @@
+# Native EV bridge MCP research
+
+Extend the existing read-only synthetic hems_slot_preview tool with eight enumerated EV adapter-to-whole-slot scenarios: nominal, wrong pairing, missing meter, incoherent capture, charge limit reached, island, unexpected phase, and over-budget. The pure native EV bridge calls actual typed go-e/Tesla gates and the unchanged HEMS whole-slot gate. The transport only parses a scenario; no arbitrary caller-supplied trust flags, live readings, commands, credentials or control access. Legacy and modern MCP protocol fixtures exercise the actual executable; compare expected inert result, zeroed denials, exact advertised enum and read-only annotation. Existing six scenarios remain compatible.

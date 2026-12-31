@@ -1,0 +1,54 @@
+#![targets("x86_64-linux")]
+use idm_power::idm_power_bits;
+use idm_power::idm_power_words;
+#[unconfined]
+fn main() -> u8 {
+    let mut args=std::env::args();
+    let _=args.next();
+    let Some(a)=args.next() else { return 2; };
+    let Ok(mode)=a.parse::<u32>() else { return 2; };
+    if format!("{mode}").as_str()!=a.as_str() {return 2;}
+    if mode==1 {
+        let Some(a0)=args.next() else {return 2;};
+        let Ok(bits)=a0.parse::<u32>() else {return 2;};
+        if format!("{bits}").as_str()!=a0.as_str() {return 2;}
+        let Some(a1)=args.next() else {return 2;};
+        let Ok(enc)=a1.parse::<u32>() else {return 2;};
+        if format!("{enc}").as_str()!=a1.as_str() {return 2;}
+        let Some(a2)=args.next() else {return 2;};
+        let Ok(fresh)=a2.parse::<u32>() else {return 2;};
+        if format!("{fresh}").as_str()!=a2.as_str() {return 2;}
+        let Some(a3)=args.next() else {return 2;};
+        let Ok(identity)=a3.parse::<u32>() else {return 2;};
+        if format!("{identity}").as_str()!=a3.as_str() {return 2;}
+        if args.next().is_some() || enc>1 || fresh>1 || identity>1 {return 2;}
+        let p=idm_power_bits(bits,enc==1,fresh==1,identity==1);
+        println!("{{\"status\":{},\"lo_w\":{},\"hi_w\":{},\"mode\":\"shadow_only\"}}",p.status,p.lo_w,p.hi_w);
+        return 0;
+    }
+    if mode==2 {
+        let Some(a0)=args.next() else {return 2;};
+        let Ok(order)=a0.parse::<u32>() else {return 2;};
+        if format!("{order}").as_str()!=a0.as_str() {return 2;}
+        let Some(a1)=args.next() else {return 2;};
+        let Ok(first)=a1.parse::<u32>() else {return 2;};
+        if format!("{first}").as_str()!=a1.as_str() {return 2;}
+        let Some(a2)=args.next() else {return 2;};
+        let Ok(second)=a2.parse::<u32>() else {return 2;};
+        if format!("{second}").as_str()!=a2.as_str() {return 2;}
+        let Some(a3)=args.next() else {return 2;};
+        let Ok(enc)=a3.parse::<u32>() else {return 2;};
+        if format!("{enc}").as_str()!=a3.as_str() {return 2;}
+        let Some(a4)=args.next() else {return 2;};
+        let Ok(fresh)=a4.parse::<u32>() else {return 2;};
+        if format!("{fresh}").as_str()!=a4.as_str() {return 2;}
+        let Some(a5)=args.next() else {return 2;};
+        let Ok(identity)=a5.parse::<u32>() else {return 2;};
+        if format!("{identity}").as_str()!=a5.as_str() {return 2;}
+        if args.next().is_some() || first>65535 || second>65535 || enc>1 || fresh>1 || identity>1 {return 2;}
+        let p=idm_power_words(order,first as u16,second as u16,enc==1,fresh==1,identity==1);
+        println!("{{\"status\":{},\"lo_w\":{},\"hi_w\":{},\"mode\":\"shadow_only\"}}",p.status,p.lo_w,p.hi_w);
+        return 0;
+    }
+    return 2;
+}

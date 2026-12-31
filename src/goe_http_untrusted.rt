@@ -1,0 +1,23 @@
+#![targets("x86_64-linux")]
+use goe_http::{GoeHttpFields,goe_http_gate};
+unsafe extern "C" {
+    safe fn cave_goe_http_get_loopback(raw:&mut [u8;1024],len:&mut u64)->u8;
+    safe fn cave_goe_http_parse(raw:&[u8;1024],len:u64,expected:&[u8;32],expected_len:u64,out:&mut GoeHttpFields)->u8;
+}
+#[unconfined]
+fn main()->u8 {
+    let mut args=std::env::args();let _=args.next();
+    if args.next().is_some() {return 2;}
+    let mut buf=[0u8;1024];let mut exp=[0u8;32];exp[0]=54;exp[1]=48;exp[2]=46;exp[3]=52;
+    let mut len:u64=0;
+    let transport=cave_goe_http_get_loopback(&mut buf,&mut len);
+    if transport!=1 || len==0 || len>1024 {println!("{{\"code\":6,\"raw_shape\":0,\"raw_version_match\":0,\"car\":0,\"allow\":0,\"allowed_amps\":0,\"requested_amps\":0,\"adapter_16a\":0,\"reported_error\":0,\"measured\":false,\"trusted\":false,\"transport_ok\":false}}");return 0;}
+    let mut fields=GoeHttpFields {shape:0,version_match:0,car_known:0,error_known:0,allowed_known:0,car:0,error:0,allowed:0,alw:0,adi:0,requested:0};
+    let rc=cave_goe_http_parse(&buf,len,&exp,4,&mut fields);
+    if rc!=1 {fields.shape=0;}
+    let raw_shape=fields.shape;let raw_version_match=fields.version_match;
+    let v=goe_http_gate(fields,false,false,false);
+    let code=v.code;let car=v.car;let allow=v.allow;let amps=v.allowed_amps;let requested=v.requested_amps;let adapter=v.adapter_16a;let err=v.reported_error;
+    println!("{{\"code\":{code},\"raw_shape\":{raw_shape},\"raw_version_match\":{raw_version_match},\"car\":{car},\"allow\":{allow},\"allowed_amps\":{amps},\"requested_amps\":{requested},\"adapter_16a\":{adapter},\"reported_error\":{err},\"measured\":false,\"trusted\":false,\"transport_ok\":true}}");
+    return 0;
+}

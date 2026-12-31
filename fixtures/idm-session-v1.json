@@ -1,0 +1,4593 @@
+{
+  "schema_version": 1,
+  "scope": "Synthetic IDM session parity, no I/O or device address mapping",
+  "profile_note": "All IDs, unit, synthetic PDU offset, word order are fabricated, label 4122 not a PDU address",
+  "time_format": "decimal strings, uint64 milliseconds",
+  "expected_test_names": 40,
+  "cases": [
+    {
+      "name": "idm_session_nominal",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 1000,
+          "expect_lo_w": 1000,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1010"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_swapped_fixture_order",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          2
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            0,
+            0,
+            63,
+            128
+          ],
+          "size": 13,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 1000,
+          "expect_lo_w": 1000,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1010"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_valid_zero_not_missing",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1010"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_partial_then_end",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 5,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1100",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 8,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 1000,
+          "expect_lo_w": 1000,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1100"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_complete_without_end_waits",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1011",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 0,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 1000,
+          "expect_lo_w": 1000,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1011"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_total_deadline_not_renewed",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1199",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1200",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 0,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_second_start_poisoned",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "start",
+          "epoch": 11,
+          "now_ms": "1001",
+          "transaction": 4661,
+          "ids": [
+            1,
+            1,
+            2,
+            2,
+            3,
+            3
+          ],
+          "field": [
+            4122,
+            255,
+            4,
+            123,
+            2,
+            1
+          ],
+          "request": [
+            255,
+            4,
+            123,
+            2
+          ],
+          "flags": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "synthetic": true,
+          "expect_admitted": false
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_completed_replay_denied",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 1000,
+          "expect_lo_w": 1000,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1010"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1011",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_backward_time_after_fragment",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1050",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 5,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1049",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 5,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_extra_after_full_frame",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1011",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_nan",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            127,
+            192,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_unavailable_stale",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": false,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_stale_epoch",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 12,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_zero_epoch",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 0,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_clock_before_start",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "999",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_deadline_equal",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1200",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_deadline_late",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1210",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_truncated",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 12,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_oversized",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 14,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_empty_end",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 0,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_transaction",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            19,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_protocol_hi",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            1,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_protocol_lo",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            1,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_mbap_hi",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            1,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_mbap_length",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            6,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_wrong_unit",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            1,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_wrong_fc",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            3,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_exception_fc",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            132,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_wrong_byte_count",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            2,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_profile_change",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            9,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_device_change",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            9,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_firmware_change",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            9
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_non_synthetic_denied",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": false
+      },
+      "expect_admitted": false,
+      "events": []
+    },
+    {
+      "name": "idm_session_unverified_admission_denied",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          false,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": false,
+      "events": []
+    },
+    {
+      "name": "idm_session_clock_max_denied",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "18446744073709551615",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": false,
+      "events": []
+    },
+    {
+      "name": "idm_session_all_chunk_splits",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [],
+      "variants": [
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 1,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0,
+              0
+            ],
+            "size": 12,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 2,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 11,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 3,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 10,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 4,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 9,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 5,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 8,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 6,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 7,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 7,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              4,
+              4,
+              63,
+              128,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 6,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 8,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              4,
+              63,
+              128,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 5,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 9,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              63,
+              128,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 4,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 10,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              128,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 3,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 11,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 2,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ],
+        [
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1010",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": false
+            },
+            "chunk": [
+              18,
+              52,
+              0,
+              0,
+              0,
+              7,
+              255,
+              4,
+              4,
+              63,
+              128,
+              0,
+              0
+            ],
+            "size": 12,
+            "expect_status": 1,
+            "expect_trusted": false,
+            "expect_hi_w": 0,
+            "expect_lo_w": 0,
+            "expect_observed_ms": "0",
+            "expect_capture_lower_ms": "0"
+          },
+          {
+            "event": "feed",
+            "epoch": 11,
+            "now_ms": "1011",
+            "observed": [
+              1,
+              2,
+              3
+            ],
+            "flags": {
+              "fresh": true,
+              "end": true
+            },
+            "chunk": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "size": 1,
+            "expect_status": 2,
+            "expect_trusted": false,
+            "expect_hi_w": 1000,
+            "expect_lo_w": 1000,
+            "expect_capture_lower_ms": "1000",
+            "expect_observed_ms": "1011"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "idm_session_actual_exception_shape",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            3,
+            255,
+            132,
+            2,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 9,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_last_in_budget",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1199",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 1000,
+          "expect_lo_w": 1000,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1199"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_zero_tick_does_not_refresh",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1199",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 0,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1200",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            18,
+            52,
+            0,
+            0,
+            0,
+            7,
+            255,
+            4,
+            4,
+            63,
+            128,
+            0,
+            0
+          ],
+          "size": 13,
+          "expect_status": 0,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        }
+      ]
+    },
+    {
+      "name": "idm_session_one_byte_fragments",
+      "initial": {
+        "epoch": 11,
+        "now_ms": "1000",
+        "transaction": 4660,
+        "ids": [
+          1,
+          1,
+          2,
+          2,
+          3,
+          3
+        ],
+        "field": [
+          4122,
+          255,
+          4,
+          123,
+          2,
+          1
+        ],
+        "request": [
+          255,
+          4,
+          123,
+          2
+        ],
+        "flags": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "synthetic": true
+      },
+      "expect_admitted": true,
+      "events": [
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1001",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            18,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1002",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            52,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1003",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1004",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1005",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1006",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            7,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1007",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            255,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1008",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1009",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1010",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            63,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1011",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            128,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1012",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": false
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 1,
+          "expect_trusted": false,
+          "expect_hi_w": 0,
+          "expect_lo_w": 0,
+          "expect_observed_ms": "0",
+          "expect_capture_lower_ms": "0"
+        },
+        {
+          "event": "feed",
+          "epoch": 11,
+          "now_ms": "1013",
+          "observed": [
+            1,
+            2,
+            3
+          ],
+          "flags": {
+            "fresh": true,
+            "end": true
+          },
+          "chunk": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "size": 1,
+          "expect_status": 2,
+          "expect_trusted": false,
+          "expect_hi_w": 1000,
+          "expect_lo_w": 1000,
+          "expect_capture_lower_ms": "1000",
+          "expect_observed_ms": "1013"
+        }
+      ]
+    }
+  ]
+}

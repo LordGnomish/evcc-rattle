@@ -1,0 +1,79 @@
+#![targets("x86_64-linux")]
+use joint_mincost::joint_mincost;
+/// Normalized synthetic common-grid-price planner; no device access.
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let Some(a0) = args.next() else { return 2; };
+    let Ok(n) = a0.parse::<u32>() else { return 2; };
+    if format!("{n}").as_str() != a0.as_str() { return 2; }
+    let Some(a1) = args.next() else { return 2; };
+    let Ok(ev_deadline) = a1.parse::<u32>() else { return 2; };
+    if format!("{ev_deadline}").as_str() != a1.as_str() { return 2; }
+    let Some(a2) = args.next() else { return 2; };
+    let Ok(bat_deadline) = a2.parse::<u32>() else { return 2; };
+    if format!("{bat_deadline}").as_str() != a2.as_str() { return 2; }
+    let Some(a3) = args.next() else { return 2; };
+    let Ok(ev_goal) = a3.parse::<u32>() else { return 2; };
+    if format!("{ev_goal}").as_str() != a3.as_str() { return 2; }
+    let Some(a4) = args.next() else { return 2; };
+    let Ok(bat_goal) = a4.parse::<u32>() else { return 2; };
+    if format!("{bat_goal}").as_str() != a4.as_str() { return 2; }
+    let Some(a5) = args.next() else { return 2; };
+    let Ok(fresh) = a5.parse::<u32>() else { return 2; };
+    if format!("{fresh}").as_str() != a5.as_str() { return 2; }
+    let Some(a6) = args.next() else { return 2; };
+    let Ok(grid) = a6.parse::<u32>() else { return 2; };
+    if format!("{grid}").as_str() != a6.as_str() { return 2; }
+    let Some(a7) = args.next() else { return 2; };
+    let Ok(single_writer) = a7.parse::<u32>() else { return 2; };
+    if format!("{single_writer}").as_str() != a7.as_str() { return 2; }
+    let Some(a8) = args.next() else { return 2; };
+    let Ok(hold) = a8.parse::<u32>() else { return 2; };
+    if format!("{hold}").as_str() != a8.as_str() { return 2; }
+    if n > 192 || fresh > 1 || grid > 1 || single_writer > 1 || hold > 1 { return 2; }
+    let mut site = [0u32;192];
+    let mut ev = [0u32;192];
+    let mut battery = [0u32;192];
+    let mut prices = [0i64;192];
+    let mut i: usize = 0;
+    while i < n as usize && i < 192 {
+        let Some(raw0) = args.next() else { return 2; };
+        let Ok(v0) = raw0.parse::<u32>() else { return 2; };
+        if format!("{v0}").as_str() != raw0.as_str() { return 2; }
+        site[i] = v0;
+        let Some(raw1) = args.next() else { return 2; };
+        let Ok(v1) = raw1.parse::<u32>() else { return 2; };
+        if format!("{v1}").as_str() != raw1.as_str() { return 2; }
+        ev[i] = v1;
+        let Some(raw2) = args.next() else { return 2; };
+        let Ok(v2) = raw2.parse::<u32>() else { return 2; };
+        if format!("{v2}").as_str() != raw2.as_str() { return 2; }
+        battery[i] = v2;
+        let Some(raw3) = args.next() else { return 2; };
+        let Ok(v3) = raw3.parse::<i64>() else { return 2; };
+        if format!("{v3}").as_str() != raw3.as_str() { return 2; }
+        prices[i] = v3;
+        i = i + 1;
+    }
+    if args.next().is_some() { return 2; }
+    let p = joint_mincost(n, ev_deadline, bat_deadline, ev_goal, bat_goal, fresh == 1, grid == 1, single_writer == 1, hold == 1, site, ev, battery, prices);
+    let mut out = format!("{{\"status\":{},\"cost_nano_eur\":{},\"ev_wh\":[", p.status, p.cost_nano_eur);
+    let mut j: usize = 0;
+    while j < 192 {
+        if j != 0 { out.push_str(","); }
+        out.push_str(&format!("{}", p.ev_wh[j]));
+        j = j + 1;
+    }
+    out.push_str("],\"battery_wh\":[");
+    j = 0;
+    while j < 192 {
+        if j != 0 { out.push_str(","); }
+        out.push_str(&format!("{}", p.battery_wh[j]));
+        j = j + 1;
+    }
+    out.push_str("],\"mode\":\"shadow_only\"}");
+    println!("{out}");
+    return 0;
+}

@@ -1,0 +1,197 @@
+#![targets("x86_64-linux")]
+
+/// Experimental normalized read-only telemetry class. Official go-e Modbus input
+/// registers: CAR_STATE100, PP_CABLE101, AMP_L1/L2/L3 115/117/119,
+/// POWER_TOTAL121, ALLOW200, PHASES205. No device I/O; no actuation.
+/// https://github.com/goecharger/go-eCharger-API-v2/blob/main/modbus-en.md
+/// Provenance and actual firmware compatibility are externally verified;
+/// health cannot be inferred from an undocumented zero error code.
+/// Class is the reported state, not physical connectivity or authorization.
+pub fn goe_quality(identity: bool, profile: bool, frame: bool, fresh: bool, health: bool, state: u32, cable: u32, allow: u32, flags: u32, l1: u32, l2: u32, l3: u32, power: u32, limit: u32, power_cap: u32) -> u32 {
+    if !identity || !profile || !frame || !fresh || !health { return 0; }
+    if state < 1 || state > 4 || allow > 1 || flags > 63 { return 0; }
+    if cable != 0 && (cable < 13 || cable > 32) { return 0; }
+    if limit < 6 || limit > 32 || power_cap == 0 || power_cap > 2200000 { return 0; }
+    if power > power_cap { return 0; }
+    let before = flags / 8;
+    let after = flags % 8;
+    if (after & before) != after { return 0; }
+    if (after & 1) == 0 && l1 != 0 { return 0; }
+    if (after & 2) == 0 && l2 != 0 { return 0; }
+    if (after & 4) == 0 && l3 != 0 { return 0; }
+    let zero_current = l1 == 0 && l2 == 0 && l3 == 0;
+    if power != 0 && zero_current { return 0; }
+    if state == 1 && (!zero_current || power != 0) { return 0; }
+    if cable == 0 && (state != 1 || !zero_current || power != 0) { return 0; }
+    if cable != 0 {
+        let Some(cable_bound) = cable.checked_mul(10) else { return 0; };
+        let Some(site_bound) = limit.checked_mul(10) else { return 0; };
+        if l1 > cable_bound || l2 > cable_bound || l3 > cable_bound || l1 > site_bound || l2 > site_bound || l3 > site_bound { return 0; }
+    }
+    return state;
+}
+
+#[test]
+fn goe_charging_three_phases() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 2);
+}
+
+#[test]
+fn goe_no_car() {
+    assert!(goe_quality(true, true, true, true, true, 1, 0, 0, 56, 0, 0, 0, 0, 16, 2200000) == 1);
+}
+
+#[test]
+fn goe_waiting() {
+    assert!(goe_quality(true, true, true, true, true, 3, 16, 0, 56, 0, 0, 0, 0, 16, 2200000) == 3);
+}
+
+#[test]
+fn goe_finished() {
+    assert!(goe_quality(true, true, true, true, true, 4, 16, 0, 56, 0, 0, 0, 0, 16, 2200000) == 4);
+}
+
+#[test]
+fn goe_allow_zero_transitional() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 0, 63, 160, 160, 160, 1104000, 16, 2200000) == 2);
+}
+
+#[test]
+fn goe_two_phases() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 59, 160, 160, 0, 736000, 16, 2200000) == 2);
+}
+
+#[test]
+fn goe_one_phase() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 57, 160, 0, 0, 368000, 16, 2200000) == 2);
+}
+
+#[test]
+fn goe_charging_zero_draw_transition() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 56, 0, 0, 0, 0, 16, 2200000) == 2);
+}
+
+#[test]
+fn goe_cable_limit_boundary() {
+    assert!(goe_quality(true, true, true, true, true, 2, 13, 1, 63, 130, 130, 130, 897000, 32, 2200000) == 2);
+}
+
+#[test]
+fn goe_cable_limit_exceeded() {
+    assert!(goe_quality(true, true, true, true, true, 2, 13, 1, 63, 131, 130, 130, 897000, 32, 2200000) == 0);
+}
+
+#[test]
+fn goe_site_limit_exceeded() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 161, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_approved_power_boundary() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 2200000, 16, 2200000) == 2);
+}
+
+#[test]
+fn goe_approved_power_exceeded() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 2200001, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_unknown_state() {
+    assert!(goe_quality(true, true, true, true, true, 0, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_out_of_range_state() {
+    assert!(goe_quality(true, true, true, true, true, 5, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_inactive_phase_draw() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 59, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_after_without_before() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 7, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_reserved_phase_bits() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 64, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_invalid_allow() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 2, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_no_cable_draw() {
+    assert!(goe_quality(true, true, true, true, true, 2, 0, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_no_cable_connected_even_zero() {
+    assert!(goe_quality(true, true, true, true, true, 2, 0, 1, 63, 0, 0, 0, 0, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_no_car_draw() {
+    assert!(goe_quality(true, true, true, true, true, 1, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_power_without_current() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 0, 0, 0, 1, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_invalid_cable() {
+    assert!(goe_quality(true, true, true, true, true, 2, 12, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_site_limit_low() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 5, 2200000) == 0);
+}
+
+#[test]
+fn goe_site_limit_high() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 33, 2200000) == 0);
+}
+
+#[test]
+fn goe_power_cap_zero() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 0) == 0);
+}
+
+#[test]
+fn goe_power_cap_high() {
+    assert!(goe_quality(true, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200001) == 0);
+}
+
+#[test]
+fn goe_identity_missing() {
+    assert!(goe_quality(false, true, true, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_profile_missing() {
+    assert!(goe_quality(true, false, true, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_frame_missing() {
+    assert!(goe_quality(true, true, false, true, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_stale() {
+    assert!(goe_quality(true, true, true, false, true, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}
+
+#[test]
+fn goe_health_unverified() {
+    assert!(goe_quality(true, true, true, true, false, 2, 16, 1, 63, 160, 160, 160, 1104000, 16, 2200000) == 0);
+}

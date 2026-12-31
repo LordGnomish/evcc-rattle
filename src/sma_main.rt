@@ -1,0 +1,51 @@
+#![targets("x86_64-linux")]
+use sma_word::sma_word;
+use sma_word::sma_firmware;
+#[unconfined]
+fn main() -> u8 {
+    let mut args=std::env::args();
+    let _=args.next();
+    let Some(a)=args.next() else { return 2; };
+    let Ok(mode)=a.parse::<u32>() else { return 2; };
+    if format!("{mode}").as_str()!=a.as_str() { return 2; }
+    if mode == 1 {
+        let Some(a0)=args.next() else { return 2; };
+        let Ok(kind)=a0.parse::<u32>() else { return 2; };
+        if format!("{kind}").as_str()!=a0.as_str() { return 2; }
+        let Some(a1)=args.next() else { return 2; };
+        let Ok(count)=a1.parse::<u32>() else { return 2; };
+        if format!("{count}").as_str()!=a1.as_str() { return 2; }
+        let Some(a2)=args.next() else { return 2; };
+        let Ok(scale)=a2.parse::<u32>() else { return 2; };
+        if format!("{scale}").as_str()!=a2.as_str() { return 2; }
+        let Some(a3)=args.next() else { return 2; };
+        let Ok(w0)=a3.parse::<u32>() else { return 2; };
+        if format!("{w0}").as_str()!=a3.as_str() { return 2; }
+        let Some(a4)=args.next() else { return 2; };
+        let Ok(w1)=a4.parse::<u32>() else { return 2; };
+        if format!("{w1}").as_str()!=a4.as_str() { return 2; }
+        let Some(a5)=args.next() else { return 2; };
+        let Ok(w2)=a5.parse::<u32>() else { return 2; };
+        if format!("{w2}").as_str()!=a5.as_str() { return 2; }
+        let Some(a6)=args.next() else { return 2; };
+        let Ok(w3)=a6.parse::<u32>() else { return 2; };
+        if format!("{w3}").as_str()!=a6.as_str() { return 2; }
+        if args.next().is_some() || w0>65535 || w1>65535 || w2>65535 || w3>65535 { return 2; }
+        let p=sma_word(kind,count,scale,[w0 as u16,w1 as u16,w2 as u16,w3 as u16]);
+        println!("{{\"status\":{},\"negative\":{},\"magnitude_decimal_string\":\"{}\",\"scale\":{},\"mode\":\"shadow_only\"}}",p.status,p.negative,p.magnitude,p.scale);
+        return 0;
+    }
+    if mode == 2 {
+        let Some(a)=args.next() else { return 2; };
+        let Ok(high)=a.parse::<u32>() else { return 2; };
+        if format!("{high}").as_str()!=a.as_str() { return 2; }
+        let Some(b)=args.next() else { return 2; };
+        let Ok(low)=b.parse::<u32>() else { return 2; };
+        if format!("{low}").as_str()!=b.as_str() { return 2; }
+        if args.next().is_some() || high>65535 || low>65535 { return 2; }
+        let p=sma_firmware(high as u16,low as u16);
+        println!("{{\"status\":{},\"major\":{},\"minor\":{},\"build\":{},\"release_code\":{},\"known_release\":{},\"mode\":\"shadow_only\"}}",p.status,p.major,p.minor,p.build,p.release_code,p.known_release);
+        return 0;
+    }
+    return 2;
+}

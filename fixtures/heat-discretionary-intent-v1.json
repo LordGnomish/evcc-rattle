@@ -1,0 +1,894 @@
+{
+  "schema": "heat-discretionary-intent-v1",
+  "scope": "no physical setpoint/command; independently certified plan and reserve; autonomous firmware unchanged",
+  "baseline": {
+    "want_boost": true,
+    "profile_verified": true,
+    "mirror_verified": true,
+    "mirror_safe": true,
+    "single_writer": true,
+    "frost": false,
+    "defrost": false,
+    "dhw_hygiene": false,
+    "compressor_lockout": false,
+    "manual_hold": false,
+    "maintenance": false,
+    "island": false,
+    "snapshot_verified": true,
+    "budget_verified": true,
+    "lease_verified": true,
+    "controller": 1,
+    "expected_controller": 1,
+    "profile": 2,
+    "expected_profile": 2,
+    "lease": 3,
+    "expected_lease": 3,
+    "plan": 4,
+    "expected_plan": 4,
+    "snapshot_seq": 11,
+    "last_seq": 10,
+    "now": 1000,
+    "capture": 990,
+    "snapshot_ttl": 100,
+    "budget_capture": 995,
+    "budget_ttl": 50,
+    "mirror_expires": 1060,
+    "lease_expires": 1100,
+    "plan_start": 980,
+    "plan_end": 1120,
+    "max_duration": 200,
+    "last_change": 900,
+    "min_interval": 60,
+    "continuous_verified": true,
+    "continuous_since": 950,
+    "dwell": 30,
+    "power_upper": 3000,
+    "max_power": 5000,
+    "max_energy": 150,
+    "budget_power": 4000,
+    "budget_energy": 120,
+    "forecast_required": true,
+    "forecast_verified": true,
+    "tariff_required": true,
+    "tariff_verified": true,
+    "power_bound_verified": true,
+    "source_verified": true,
+    "battery_mode": 2,
+    "battery_verified": true,
+    "eff_bp": 9000,
+    "available_dc": 1000,
+    "other_dc": 200,
+    "reserve_dc": 500
+  },
+  "cases": [
+    {
+      "name": "nominal",
+      "mutations": [],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "normal_no_influence",
+      "mutations": [
+        "want_boost=false"
+      ],
+      "expected": {
+        "status": 0,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "frost_protected",
+      "mutations": [
+        "frost=true"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "defrost_protected",
+      "mutations": [
+        "defrost=true"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "dhw_hygiene_protected",
+      "mutations": [
+        "dhw_hygiene=true"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "compressor_lockout_protected",
+      "mutations": [
+        "compressor_lockout=true"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "manual_hold_protected",
+      "mutations": [
+        "manual_hold=true"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "maintenance_protected",
+      "mutations": [
+        "maintenance=true"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "island_protected",
+      "mutations": [
+        "island=true"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "mirror_unknown",
+      "mutations": [
+        "mirror_verified=false"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "mirror_unsafe",
+      "mutations": [
+        "mirror_safe=false"
+      ],
+      "expected": {
+        "status": 2,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "mirror_expired",
+      "mutations": [
+        "mirror_expires=1000"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "mirror_limits_expiry",
+      "mutations": [
+        "mirror_expires=1010"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1010
+      }
+    },
+    {
+      "name": "profile_unverified",
+      "mutations": [
+        "profile_verified=false"
+      ],
+      "expected": {
+        "status": 3,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "zero_profile",
+      "mutations": [
+        "expected_profile=0",
+        "profile=0"
+      ],
+      "expected": {
+        "status": 3,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "wrong_profile",
+      "mutations": [
+        "profile=9"
+      ],
+      "expected": {
+        "status": 5,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "wrong_controller",
+      "mutations": [
+        "controller=9"
+      ],
+      "expected": {
+        "status": 5,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "revoked_lease",
+      "mutations": [
+        "lease=9"
+      ],
+      "expected": {
+        "status": 5,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "lease_expired",
+      "mutations": [
+        "lease_expires=1000"
+      ],
+      "expected": {
+        "status": 5,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "lease_limits_expiry",
+      "mutations": [
+        "lease_expires=1005"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1005
+      }
+    },
+    {
+      "name": "lease_unverified",
+      "mutations": [
+        "lease_verified=false"
+      ],
+      "expected": {
+        "status": 5,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "second_writer",
+      "mutations": [
+        "single_writer=false"
+      ],
+      "expected": {
+        "status": 5,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "plan_mismatch",
+      "mutations": [
+        "plan=5"
+      ],
+      "expected": {
+        "status": 5,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "plan_stale",
+      "mutations": [
+        "plan_end=1000"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "plan_future",
+      "mutations": [
+        "plan_start=1001"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "plan_reversed",
+      "mutations": [
+        "plan_start=1200",
+        "plan_end=1100"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "plan_too_long",
+      "mutations": [
+        "max_duration=139"
+      ],
+      "expected": {
+        "status": 3,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "snapshot_unknown",
+      "mutations": [
+        "snapshot_verified=false"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "snapshot_replay",
+      "mutations": [
+        "snapshot_seq=10"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "snapshot_future",
+      "mutations": [
+        "capture=1001"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "snapshot_ttl_boundary",
+      "mutations": [
+        "capture=900"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "snapshot_ttl_edge",
+      "mutations": [
+        "capture=901",
+        "continuous_since=900",
+        "dwell=30"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1001
+      }
+    },
+    {
+      "name": "budget_unverified",
+      "mutations": [
+        "budget_verified=false"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "budget_future",
+      "mutations": [
+        "budget_capture=1001"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "budget_ttl_boundary",
+      "mutations": [
+        "budget_capture=950"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "budget_ttl_edge",
+      "mutations": [
+        "budget_capture=951"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1001
+      }
+    },
+    {
+      "name": "forecast_required_missing",
+      "mutations": [
+        "forecast_verified=false"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "forecast_optional",
+      "mutations": [
+        "forecast_verified=false",
+        "forecast_required=false"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "tariff_required_missing",
+      "mutations": [
+        "tariff_verified=false"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "tariff_optional",
+      "mutations": [
+        "tariff_verified=false",
+        "tariff_required=false"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "continuity_missing",
+      "mutations": [
+        "continuous_verified=false"
+      ],
+      "expected": {
+        "status": 6,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "dwell_short",
+      "mutations": [
+        "continuous_since=971"
+      ],
+      "expected": {
+        "status": 6,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "dwell_equal",
+      "mutations": [
+        "continuous_since=970"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "history_newer_than_capture",
+      "mutations": [
+        "continuous_since=991"
+      ],
+      "expected": {
+        "status": 6,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "change_interval_short",
+      "mutations": [
+        "last_change=941"
+      ],
+      "expected": {
+        "status": 6,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "change_interval_equal",
+      "mutations": [
+        "last_change=940"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "future_change",
+      "mutations": [
+        "last_change=1001"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "unverified_peak",
+      "mutations": [
+        "power_bound_verified=false"
+      ],
+      "expected": {
+        "status": 4,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "peak_max",
+      "mutations": [
+        "power_upper=5001",
+        "budget_power=6000"
+      ],
+      "expected": {
+        "status": 7,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "peak_budget",
+      "mutations": [
+        "budget_power=2999"
+      ],
+      "expected": {
+        "status": 7,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "power_zero",
+      "mutations": [
+        "power_upper=0"
+      ],
+      "expected": {
+        "status": 3,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "energy_budget",
+      "mutations": [
+        "budget_energy=99"
+      ],
+      "expected": {
+        "status": 7,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "energy_max",
+      "mutations": [
+        "max_energy=99"
+      ],
+      "expected": {
+        "status": 7,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "energy_budget_equal",
+      "mutations": [
+        "budget_energy=100"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "energy_ceil",
+      "mutations": [
+        "power_upper=3001"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 101,
+        "battery_dc_wh": 113,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "unknown_supply",
+      "mutations": [
+        "source_verified=false"
+      ],
+      "expected": {
+        "status": 9,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "unknown_battery_mode",
+      "mutations": [
+        "battery_mode=0"
+      ],
+      "expected": {
+        "status": 9,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "battery_unverified",
+      "mutations": [
+        "battery_verified=false"
+      ],
+      "expected": {
+        "status": 9,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "grid_only_verified",
+      "mutations": [
+        "battery_mode=1",
+        "battery_verified=false",
+        "eff_bp=0"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 0,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "efficiency_unknown",
+      "mutations": [
+        "eff_bp=0"
+      ],
+      "expected": {
+        "status": 9,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "efficiency_invalid",
+      "mutations": [
+        "eff_bp=10001"
+      ],
+      "expected": {
+        "status": 9,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "reserve_exact",
+      "mutations": [
+        "available_dc=812"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 100,
+        "battery_dc_wh": 112,
+        "expires": 1045
+      }
+    },
+    {
+      "name": "reserve_below",
+      "mutations": [
+        "available_dc=811"
+      ],
+      "expected": {
+        "status": 8,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "other_exceeds_available",
+      "mutations": [
+        "other_dc=1001"
+      ],
+      "expected": {
+        "status": 8,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "reserve_exceeds_available",
+      "mutations": [
+        "reserve_dc=1001"
+      ],
+      "expected": {
+        "status": 8,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "multiply_overflow",
+      "mutations": [
+        "power_upper=18446744073709551615",
+        "max_power=18446744073709551615",
+        "budget_power=18446744073709551615",
+        "max_energy=18446744073709551615",
+        "budget_energy=18446744073709551615"
+      ],
+      "expected": {
+        "status": 3,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    },
+    {
+      "name": "energy_exact_one_wh",
+      "mutations": [
+        "power_upper=1",
+        "plan_end=1001",
+        "budget_energy=1"
+      ],
+      "expected": {
+        "status": 1,
+        "ac_wh": 1,
+        "battery_dc_wh": 2,
+        "expires": 1001
+      }
+    },
+    {
+      "name": "zero_budget",
+      "mutations": [
+        "budget_energy=0"
+      ],
+      "expected": {
+        "status": 7,
+        "ac_wh": 0,
+        "battery_dc_wh": 0,
+        "expires": 0
+      }
+    }
+  ]
+}

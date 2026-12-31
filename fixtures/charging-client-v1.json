@@ -1,0 +1,174 @@
+{
+  "name": "native-charging-client-v1",
+  "cases": [
+    {
+      "case": 0,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 0,
+        "availability": "reported",
+        "allowed_amps": 16,
+        "car": 2,
+        "allow": 1
+      },
+      "tesla": {
+        "code": 1,
+        "availability": "reported",
+        "usable_soc_bp": 8000,
+        "reserve_deficit_bp": 0
+      },
+      "commands": []
+    },
+    {
+      "case": 1,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 0,
+        "availability": "reported",
+        "allowed_amps": 0,
+        "car": 1,
+        "allow": 0
+      },
+      "tesla": {
+        "code": 1,
+        "availability": "reported",
+        "usable_soc_bp": 8000,
+        "reserve_deficit_bp": 0
+      },
+      "commands": []
+    },
+    {
+      "case": 2,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 1,
+        "availability": "missing"
+      },
+      "tesla": {
+        "code": 1,
+        "availability": "reported",
+        "usable_soc_bp": 8000,
+        "reserve_deficit_bp": 0
+      },
+      "commands": []
+    },
+    {
+      "case": 3,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 0,
+        "availability": "reported",
+        "allowed_amps": 16,
+        "car": 2,
+        "allow": 1
+      },
+      "tesla": {
+        "code": 1,
+        "availability": "reported",
+        "usable_soc_bp": 0,
+        "reserve_deficit_bp": 2000
+      },
+      "commands": []
+    },
+    {
+      "case": 4,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 0,
+        "availability": "reported",
+        "allowed_amps": 16,
+        "car": 2,
+        "allow": 1
+      },
+      "tesla": {
+        "code": 5,
+        "availability": "missing"
+      },
+      "commands": []
+    },
+    {
+      "case": 5,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 0,
+        "availability": "reported",
+        "allowed_amps": 16,
+        "car": 2,
+        "allow": 1
+      },
+      "tesla": {
+        "code": 4,
+        "availability": "missing"
+      },
+      "commands": []
+    },
+    {
+      "case": 6,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 0,
+        "availability": "reported",
+        "allowed_amps": 16,
+        "car": 2,
+        "allow": 1
+      },
+      "tesla": {
+        "code": 3,
+        "availability": "missing"
+      },
+      "commands": []
+    },
+    {
+      "case": 7,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 4,
+        "availability": "missing",
+        "reported_error": 16
+      },
+      "tesla": {
+        "code": 1,
+        "availability": "reported",
+        "usable_soc_bp": 1500,
+        "reserve_deficit_bp": 500
+      },
+      "commands": []
+    },
+    {
+      "case": 8,
+      "mode": "synthetic_charging_read_only",
+      "read_only": true,
+      "write_policy": "deny_all",
+      "goe": {
+        "code": 1,
+        "availability": "missing"
+      },
+      "tesla": {
+        "code": 5,
+        "availability": "missing"
+      },
+      "commands": []
+    }
+  ],
+  "invalid_cases": [
+    9,
+    10,
+    4294967295
+  ]
+}

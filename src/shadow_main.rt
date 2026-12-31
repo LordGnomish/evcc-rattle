@@ -1,0 +1,35 @@
+#![targets("x86_64-linux")]
+
+use next_slot::proposed_next_slot_charge_wh;
+
+/// Standalone one-shot proposal executable.
+/// Exactly eight integer inputs, no config, secrets, network or device I/O.
+/// First three flags are 0/1; remaining arguments are Wh for one interval.
+/// Any malformed input returns status 2 and no proposal.
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let Some(fresh_arg) = args.next() else { return 2; };
+    let Ok(fresh) = fresh_arg.parse::<u32>() else { return 2; };
+    let Some(connected_arg) = args.next() else { return 2; };
+    let Ok(connected) = connected_arg.parse::<u32>() else { return 2; };
+    let Some(hold_arg) = args.next() else { return 2; };
+    let Ok(hold) = hold_arg.parse::<u32>() else { return 2; };
+    let Some(gross_arg) = args.next() else { return 2; };
+    let Ok(gross) = gross_arg.parse::<u32>() else { return 2; };
+    let Some(fixed_arg) = args.next() else { return 2; };
+    let Ok(fixed) = fixed_arg.parse::<u32>() else { return 2; };
+    let Some(surplus_arg) = args.next() else { return 2; };
+    let Ok(surplus) = surplus_arg.parse::<u32>() else { return 2; };
+    let Some(request_arg) = args.next() else { return 2; };
+    let Ok(request) = request_arg.parse::<u32>() else { return 2; };
+    let Some(wallbox_arg) = args.next() else { return 2; };
+    let Ok(wallbox) = wallbox_arg.parse::<u32>() else { return 2; };
+    if args.next().is_some() || fresh > 1 || connected > 1 || hold > 1 {
+        return 2;
+    }
+    let proposal = proposed_next_slot_charge_wh(fresh == 1, connected == 1, hold == 1, gross, fixed, surplus, request, wallbox);
+    println!("{{\"proposed_wh\":{proposal},\"mode\":\"shadow_only\"}}");
+    return 0;
+}

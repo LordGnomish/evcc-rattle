@@ -1,6 +1,474 @@
-load("@rattle//bazel:rules.bzl", "rattle_library")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "energy_policy",
     deps = ["@rattle//library/std"],
 )
+
+# Native-only first contract smoke; does not build the Python reference or devices.
+rattle_library(
+    name = "adapter_contracts",
+    root = "src/adapters.rt",
+    srcs = ["src/adapters.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "adapter_contracts_test",
+    size = "small",
+    crate = ":adapter_contracts",
+)
+
+# Shared synthetic energy predicates; no transport or hardware access.
+rattle_test(
+    name = "energy_policy_test",
+    size = "small",
+    crate = ":energy_policy",
+)
+
+rattle_library(
+    name = "next_slot",
+    root = "src/next_slot.rt",
+    srcs = ["src/next_slot.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "next_slot_test",
+    size = "small",
+    crate = ":next_slot",
+)
+
+# One-shot native read-only proposal executable; no device transport.
+rattle_binary(
+    name = "energy_shadow",
+    root = "src/shadow_main.rt",
+    srcs = ["src/shadow_main.rt"],
+    deps = [":next_slot", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "tariff_horizon",
+    root = "src/tariff_horizon.rt",
+    srcs = ["src/tariff_horizon.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "tariff_horizon_test",
+    size = "small",
+    crate = ":tariff_horizon",
+)
+
+rattle_binary(
+    name = "tariff_plan_shadow",
+    root = "src/tariff_main.rt",
+    srcs = ["src/tariff_main.rt"],
+    deps = [":tariff_horizon", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "goe_quality",
+    root = "src/goe_quality.rt",
+    srcs = ["src/goe_quality.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "goe_quality_test",
+    size = "small",
+    crate = ":goe_quality",
+)
+
+rattle_binary(
+    name = "goe_shadow",
+    root = "src/goe_main.rt",
+    srcs = ["src/goe_main.rt"],
+    deps = [":goe_quality", "@rattle//library/std"],
+)
+
+rattle_binary(
+    name = "modbus_loopback",
+    root = "src/modbus_loopback.rt",
+    srcs = ["src/modbus_loopback.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_library(
+    name = "modbus_read_frame",
+    root = "src/modbus_read_frame.rt",
+    srcs = ["src/modbus_read_frame.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "modbus_read_frame_test",
+    size = "small",
+    crate = ":modbus_read_frame",
+)
+
+rattle_binary(
+    name = "modbus_multi_loopback",
+    root = "src/modbus_multi_loopback.rt",
+    srcs = ["src/modbus_multi_loopback.rt"],
+    deps = [":modbus_read_frame", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "battery_target",
+    root = "src/battery_target.rt",
+    srcs = ["src/battery_target.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "battery_target_test",
+    size = "small",
+    crate = ":battery_target",
+)
+
+rattle_binary(
+    name = "battery_shadow",
+    root = "src/battery_main.rt",
+    srcs = ["src/battery_main.rt"],
+    deps = [":battery_target", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "joint_feasibility",
+    root = "src/joint_feasibility.rt",
+    srcs = ["src/joint_feasibility.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "joint_feasibility_test",
+    size = "small",
+    crate = ":joint_feasibility",
+)
+
+rattle_library(
+    name = "joint_allocation",
+    root = "src/joint_allocation.rt",
+    srcs = ["src/joint_allocation.rt"],
+    deps = [":joint_feasibility", "@rattle//library/std"],
+)
+
+rattle_test(
+    name = "joint_allocation_test",
+    size = "small",
+    crate = ":joint_allocation",
+)
+
+rattle_library(
+    name = "joint_mincost",
+    root = "src/joint_mincost.rt",
+    srcs = ["src/joint_mincost.rt"],
+    deps = [":joint_feasibility", "@rattle//library/std"],
+)
+
+rattle_test(
+    name = "joint_mincost_test",
+    size = "small",
+    crate = ":joint_mincost",
+)
+
+rattle_binary(
+    name = "joint_cost_shadow",
+    root = "src/joint_cost_main.rt",
+    srcs = ["src/joint_cost_main.rt"],
+    deps = [":joint_mincost", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "physical_slot",
+    root = "src/physical_slot.rt",
+    srcs = ["src/physical_slot.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "physical_slot_test",
+    size = "small",
+    crate = ":physical_slot",
+)
+
+rattle_binary(
+    name = "physical_shadow",
+    root = "src/physical_main.rt",
+    srcs = ["src/physical_main.rt"],
+    deps = [":physical_slot", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "sma_word",
+    root = "src/sma_word.rt",
+    srcs = ["src/sma_word.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "sma_word_test",
+    size = "small",
+    crate = ":sma_word",
+)
+
+rattle_binary(
+    name = "sma_shadow",
+    root = "src/sma_main.rt",
+    srcs = ["src/sma_main.rt"],
+    deps = [":sma_word", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "sma_read_gate",
+    root = "src/sma_read_gate.rt",
+    srcs = ["src/sma_read_gate.rt"],
+    deps = [":sma_word", "@rattle//library/std"],
+)
+
+rattle_test(
+    name = "sma_read_gate_test",
+    size = "small",
+    crate = ":sma_read_gate",
+)
+
+rattle_binary(
+    name = "sma_read_shadow",
+    root = "src/sma_read_main.rt",
+    srcs = ["src/sma_read_main.rt"],
+    deps = [":sma_read_gate", "@rattle//library/std"],
+)
+
+rattle_binary(
+    name = "sma_typed_loopback",
+    root = "src/sma_typed_loopback.rt",
+    srcs = ["src/sma_typed_loopback.rt"],
+    deps = [":sma_read_gate", ":sma_word", ":modbus_read_frame", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "idm_power",
+    root = "src/idm_power.rt",
+    srcs = ["src/idm_power.rt"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(
+    name = "idm_power_test",
+    size = "small",
+    crate = ":idm_power",
+)
+
+rattle_binary(
+    name = "idm_power_shadow",
+    root = "src/idm_main.rt",
+    srcs = ["src/idm_main.rt"],
+    deps = [":idm_power", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "heat_intent",
+    root = "src/heat_intent.rt",
+    srcs = ["src/heat_intent.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "heat_intent_test",
+    size = "small",
+    crate = ":heat_intent",
+)
+
+rattle_library(
+    name = "hems_admission",
+    root = "src/hems_admission.rt",
+    srcs = ["src/hems_admission.rt"],
+    deps = [":goe_http", ":tesla_bound", "@rattle//library/std"],
+)
+rattle_test(
+    name = "hems_admission_test",
+    size = "small",
+    crate = ":hems_admission",
+)
+
+# Optional, conditional research MCP transport.
+cc_library(
+    name = "hems_mcp_transport",
+    srcs = ["research/hems_mcp/transport.c"],
+    hdrs = glob(["research/hems_mcp/jansson-headers/*.h"], allow_empty = True),
+    includes = ["research/hems_mcp/jansson-headers"],
+    linkopts = ["-l:libjansson.so.4"],
+    tags = ["manual"],
+)
+rattle_binary(
+    name = "hems_mcp_native",
+    root = "src/hems_mcp_native.rt",
+    srcs = ["src/hems_mcp_native.rt"],
+    cc_deps = [":hems_mcp_transport"],
+    axioms = ["hems_mcp_native::cave_mcp_next", "hems_mcp_native::cave_mcp_reply"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":hems_admission", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "goe_http",
+    root = "src/goe_http.rt",
+    srcs = ["src/goe_http.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "goe_http_test",
+    size = "small",
+    crate = ":goe_http",
+)
+cc_library(
+    name = "goe_http_json_boundary",
+    srcs = ["research/goe_http/parse.c"],
+    hdrs = glob(["research/hems_mcp/jansson-headers/*.h"], allow_empty = True),
+    includes = ["research/hems_mcp/jansson-headers"],
+    linkopts = ["-l:libjansson.so.4"],
+    tags = ["manual"],
+)
+rattle_binary(
+    name = "goe_http_native",
+    root = "src/goe_http_native.rt",
+    srcs = ["src/goe_http_native.rt"],
+    cc_deps = [":goe_http_json_boundary"],
+    axioms = ["goe_http_native::cave_goe_http_parse"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":goe_http", "@rattle//library/std"],
+)
+
+# Fixed loopback-only read transport; manually built conditional research executable.
+cc_library(
+    name = "goe_http_loopback_boundary",
+    srcs = ["research/goe_http/fetch_loopback.c"],
+    hdrs = glob(["research/goe_http/curl-headers/curl/*.h"], allow_empty = True),
+    includes = ["research/goe_http/curl-headers"],
+    linkopts = ["-l:libcurl.so.4"],
+    tags = ["manual"],
+)
+rattle_binary(
+    name = "goe_http_loopback_native",
+    root = "src/goe_http_loopback_native.rt",
+    srcs = ["src/goe_http_loopback_native.rt"],
+    cc_deps = [":goe_http_loopback_boundary", ":goe_http_json_boundary"],
+    axioms = ["goe_http_loopback_native::cave_goe_http_get_loopback", "goe_http_loopback_native::cave_goe_http_parse"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":goe_http", "@rattle//library/std"],
+)
+
+rattle_library(
+    name = "tesla_bound",
+    root = "src/tesla_bound.rt",
+    srcs = ["src/tesla_bound.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "tesla_bound_test",
+    size = "small",
+    crate = ":tesla_bound",
+)
+
+# Bounded synthetic horizon budget advisory; no transport or actuation.
+rattle_library(
+    name = "forecast_budget",
+    root = "src/forecast_budget.rt",
+    srcs = ["src/forecast_budget.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "forecast_budget_test",
+    size = "small",
+    crate = ":forecast_budget",
+)
+# Two-slot chronological reserve advisory; no transport or actuation.
+rattle_library(
+    name = "chronological_budget",
+    root = "src/chronological_budget.rt",
+    srcs = ["src/chronological_budget.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "chronological_budget_test",
+    size = "small",
+    crate = ":chronological_budget",
+)
+
+# Full bounded 24–48-hour synthetic reserve envelope; no actuation.
+rattle_library(
+    name = "reserve_horizon",
+    root = "src/reserve_horizon.rt",
+    srcs = ["src/reserve_horizon.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "reserve_horizon_test",
+    size = "small",
+    crate = ":reserve_horizon",
+)
+
+rattle_library(
+    name = "site_balance",
+    root = "src/site_balance.rt",
+    srcs = ["src/site_balance.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "site_balance_test",
+    size = "small",
+    crate = ":site_balance",
+)
+
+rattle_library(
+    name = "historical_cost",
+    root = "src/historical_cost.rt",
+    srcs = ["src/historical_cost.rt"],
+    deps = ["@rattle//library/std"],
+)
+rattle_test(
+    name = "historical_cost_test",
+    size = "small",
+    crate = ":historical_cost",
+)
+
+# Companion raw-only research binary; previous trusted synthetic fixture untouched.
+rattle_binary(
+    name = "goe_http_untrusted",
+    root = "src/goe_http_untrusted.rt",
+    srcs = ["src/goe_http_untrusted.rt"],
+    cc_deps = [":goe_http_loopback_boundary", ":goe_http_json_boundary"],
+    axioms = ["goe_http_untrusted::cave_goe_http_get_loopback", "goe_http_untrusted::cave_goe_http_parse"],
+    fallback = False,
+    tags = ["manual"],
+    deps = [":goe_http", "@rattle//library/std"],
+)
+
+# Synthetic read-only charging client test. No physical service or command.
+rattle_binary(name="charging_client_fixture",root="src/charging_client_main.rt",srcs=["src/charging_client_main.rt"],deps=[":goe_http",":tesla_bound","@rattle//library/std"])
+
+rattle_library(name="idm_read_gate",root="src/idm_read_gate.rt",srcs=["src/idm_read_gate.rt"],deps=["@rattle//library/std"])
+rattle_test(name="idm_read_gate_test",size="small",crate=":idm_read_gate")
+
+# Bounded synthetic SunSpec discovery only; no transport or actuation.
+rattle_library(name="sunspec_discovery",root="src/sunspec_discovery.rt",srcs=["src/sunspec_discovery.rt"],deps=["@rattle//library/std"])
+rattle_test(name="sunspec_discovery_test",size="small",crate=":sunspec_discovery")
+
+# Pure synthetic IDM session state/normalization, no network.
+rattle_library(name="idm_session",root="src/idm_session.rt",srcs=["src/idm_session.rt"],deps=[":idm_read_gate",":idm_power",":modbus_read_frame","@rattle//library/std"])
+rattle_test(name="idm_session_test",size="small",crate=":idm_session")
+# Synthetic role/measurement admission only; no device I/O.
+rattle_library(name="sunspec_meter_role",root="src/sunspec_meter_role.rt",srcs=["src/sunspec_meter_role.rt"],deps=["@rattle//library/std"])
+rattle_test(name="sunspec_meter_role_test",size="small",crate=":sunspec_meter_role")
+
+# Additive synthetic read-only display fixture; no runtime reader.
+rattle_library(name="readonly_onboarding",root="src/readonly_onboarding.rt",srcs=["src/readonly_onboarding.rt"],deps=[":sunspec_meter_role",":idm_session","@rattle//library/std"])
+rattle_test(name="readonly_onboarding_test",size="small",crate=":readonly_onboarding")
+
+# Pure synthetic one-wallbox PV-only admission, no transport or commands.
+rattle_library(name="shared_wallbox",root="src/shared_wallbox.rt",srcs=["src/shared_wallbox.rt"],deps=["@rattle//library/std"])
+rattle_test(name="shared_wallbox_test",size="small",crate=":shared_wallbox")

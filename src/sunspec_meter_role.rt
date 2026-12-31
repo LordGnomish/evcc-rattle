@@ -1,0 +1,499 @@
+#![targets("x86_64-linux")]
+/// Synthetic numeric tags; no production identity authentication or device I/O.
+/// binding: source,device,firmware,schema SHA1 five words,model,occurrence,length,topology,commissioning.
+/// policy: role,expiry,max_age,grid_import_sign_code(0 none,1 positive,2 negative),battery_present.
+/// observation: scan,present,field,scale_field,unit,value_word,scale_word,seq,time,capture_value,capture_scale.
+/// field/scale/unit 1=W/W_SF/W, 2=SoC/Pct_SF/Pct. Missing word code 65536.
+/// status 0 unverified,1 unsupported,2 expired,3 missing,4 invalid,5 replay,6 qualified SYNTHETIC only.
+/// magnitude * 10^(exponent_bias-10), sign separate; grid magnitudes share exponent.
+#[derive(Copy, Clone)]
+pub struct Admission { pub status:u32,pub role:u64,pub negative:bool,pub magnitude:u64,pub exponent_bias:u64,pub grid_present:bool,pub grid_import:u64,pub grid_export:u64,pub sequence:u64 }
+fn denied(status:u32)->Admission {return Admission {status,role:0,negative:false,magnitude:0,exponent_bias:0,grid_present:false,grid_import:0,grid_export:0,sequence:0};}
+fn schema_ok(b:[u64;13])->bool {
+    if b[8]==203 {return b[3]==0xd3b9cb2cu64 && b[4]==0x453884bbu64 && b[5]==0xb5c2ec0cu64 && b[6]==0x34989c27u64 && b[7]==0xfdeb0881u64 && b[10]==105;}
+    if b[8]==701 {return b[3]==0x3aaf07b0u64 && b[4]==0xaff204c3u64 && b[5]==0xc348d986u64 && b[6]==0x03ba65a4u64 && b[7]==0x461b8339u64 && b[10]==153;}
+    if b[8]==713 {return b[3]==0x6bda2416u64 && b[4]==0x44a0ee07u64 && b[5]==0x6a5258a6u64 && b[6]==0x4149d2c3u64 && b[7]==0x12e1edf5u64 && b[10]==7;}
+    return false;
+}
+fn admit(b:[u64;13],observed:[u64;13],policy:[u64;5],s:[u64;11],now:u64,cursor_present:bool,cursor:u64)->Admission {
+    if b[0]==0 || b[1]==0 || b[2]==0 || b[11]==0 || b[12]==0 || b[9]>23 {return denied(0);}
+    let mut i=0usize;
+    while i<13 {if b[i]!=observed[i] {return denied(0);} i=i+1;}
+    let role=policy[0];
+    if role<1 || role>3 {return denied(0);}
+    if policy[2]==0 || s[8]>now {return denied(4);}
+    if now>=policy[1] || now-s[8]>policy[2] {return denied(2);}
+    if cursor_present && s[7]<=cursor {return denied(5);}
+    if s[0]!=1 {return denied(4);}
+    if s[1]!=1 {if s[1]==0 {return denied(3);} return denied(4);}
+    let model=b[8];
+    if model!=203 && model!=701 && model!=713 {return denied(1);}
+    if !schema_ok(b) {return denied(0);}
+    let expected_role=if model==203 {1u64} else if model==701 {2u64} else {3u64};
+    if role!=expected_role {return denied(1);}
+    if role==1 {if policy[3]!=1 && policy[3]!=2 {return denied(0);}} else {if policy[3]!=0 {return denied(4);}}
+    if role==3 && policy[4]!=1 {return denied(0);}
+    let expected_field=if role==3 {2u64} else {1u64};
+    if s[2]!=expected_field || s[3]!=expected_field || s[4]!=expected_field {return denied(1);}
+    if s[9]==0 || s[9]!=s[10] {return denied(0);}
+    let raw=s[5];
+    let sf=s[6];
+    if raw==65536 || sf==65536 {return denied(3);}
+    if raw>65535 || sf>65535 {return denied(4);}
+    if sf==32768 || (role==3 && raw==65535) || (role!=3 && raw==32768) {return denied(3);}
+    let bias=if sf<=10 {sf+10} else if sf>=65526 {sf-65526} else {return denied(4);};
+    let mut neg=false;
+    let mut mag=raw;
+    if role!=3 && raw>=32768 {neg=true;mag=65536-raw;}
+    if role==1 && policy[3]==2 && mag!=0 {neg=!neg;}
+    if role==3 {
+        let mut limit=100u64;
+        let mut j=10u64;
+        if bias<10 {
+            while j>bias {let Some(next)=limit.checked_mul(10u64) else {return denied(4);};limit=next;j=j-1;}
+            if mag>limit {return denied(4);}
+        } else {
+            while j<bias {let Some(next)=mag.checked_mul(10u64) else {return denied(4);};mag=next;j=j+1;}
+            if mag>100 {return denied(4);}
+            mag=raw;
+        }
+    }
+    let mut imp=0u64;
+    let mut exp=0u64;
+    if role==1 {if neg {exp=mag;} else {imp=mag;}}
+    return Admission {status:6,role,negative:neg,magnitude:mag,exponent_bias:bias,grid_present:role==1,grid_import:imp,grid_export:exp,sequence:s[7]};
+}
+
+#[test]
+fn meter_grid_positive_import() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 6u32);
+    assert!(r.role == 1u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 1234u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_import == 1234u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 5u64);
+    assert!(r.grid_present == true);
+}
+
+#[test]
+fn meter_grid_negative_export() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,65215u64,65535u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 6u32);
+    assert!(r.role == 1u64);
+    assert!(r.negative == true);
+    assert!(r.magnitude == 321u64);
+    assert!(r.exponent_bias == 9u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 321u64);
+    assert!(r.sequence == 5u64);
+    assert!(r.grid_present == true);
+}
+
+#[test]
+fn meter_grid_reverse_orientation() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,2u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 6u32);
+    assert!(r.role == 1u64);
+    assert!(r.negative == true);
+    assert!(r.magnitude == 1234u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 1234u64);
+    assert!(r.sequence == 5u64);
+    assert!(r.grid_present == true);
+}
+
+#[test]
+fn meter_grid_zero() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,0u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 6u32);
+    assert!(r.role == 1u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 5u64);
+    assert!(r.grid_present == true);
+}
+
+#[test]
+fn meter_grid_direction_unset() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,0u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 0u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_inverter_absorption() {
+    let r=admit([1u64,2u64,3u64,984549296u64,2951873731u64,3276331398u64,62547364u64,1176208185u64,701u64,0u64,153u64,4u64,5u64],[1u64,2u64,3u64,984549296u64,2951873731u64,3276331398u64,62547364u64,1176208185u64,701u64,0u64,153u64,4u64,5u64],[2u64,1000u64,10u64,0u64,0u64],[1u64,1u64,1u64,1u64,1u64,65215u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 6u32);
+    assert!(r.role == 2u64);
+    assert!(r.negative == true);
+    assert!(r.magnitude == 321u64);
+    assert!(r.exponent_bias == 10u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 5u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_model701_grid_relabel() {
+    let r=admit([1u64,2u64,3u64,984549296u64,2951873731u64,3276331398u64,62547364u64,1176208185u64,701u64,0u64,153u64,4u64,5u64],[1u64,2u64,3u64,984549296u64,2951873731u64,3276331398u64,62547364u64,1176208185u64,701u64,0u64,153u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 1u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_model203_inverter_relabel() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[2u64,1000u64,10u64,0u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 1u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_battery_soc() {
+    let r=admit([1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[3u64,1000u64,10u64,0u64,1u64],[1u64,1u64,2u64,2u64,2u64,755u64,65535u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 6u32);
+    assert!(r.role == 3u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 755u64);
+    assert!(r.exponent_bias == 9u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 5u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_battery_presence() {
+    let r=admit([1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[3u64,1000u64,10u64,0u64,0u64],[1u64,1u64,2u64,2u64,2u64,0u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 0u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_battery_percent_limit() {
+    let r=admit([1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[3u64,1000u64,10u64,0u64,1u64],[1u64,1u64,2u64,2u64,2u64,101u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 4u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_signed_missing_sentinel() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,32768u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 3u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_unsigned_missing_sentinel() {
+    let r=admit([1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[1u64,2u64,3u64,1809458198u64,1151397383u64,1783781542u64,1095357123u64,316796405u64,713u64,0u64,7u64,4u64,5u64],[3u64,1000u64,10u64,0u64,1u64],[1u64,1u64,2u64,2u64,2u64,65535u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 3u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_scale_missing_sentinel() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,32768u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 3u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_scale_limit() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,11u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 4u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_exact_no_power_bound() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,32767u64,10u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 6u32);
+    assert!(r.role == 1u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 32767u64);
+    assert!(r.exponent_bias == 20u64);
+    assert!(r.grid_import == 32767u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 5u64);
+    assert!(r.grid_present == true);
+}
+
+#[test]
+fn meter_binding_firmware_mismatch() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,99u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 0u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_schema_length_mismatch() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,104u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,104u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 0u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_commissioning_missing() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,0u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,0u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 0u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_unknown_model() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,213u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,213u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 1u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_scan_invalid() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[0u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 4u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_target_absent() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,0u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 3u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_field_wrong() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,2u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 1u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_unit_wrong() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,2u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 1u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_capture_mismatch() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,99u64],100u64,false,0u64);
+    assert!(r.status == 0u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_stale() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],111u64,false,0u64);
+    assert!(r.status == 2u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_profile_expired() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,100u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 2u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_future() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,101u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 4u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_replay() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,1234u64,0u64,5u64,100u64,6u64,6u64],100u64,true,5u64);
+    assert!(r.status == 5u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_word_missing() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,65536u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 3u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}
+
+#[test]
+fn meter_word_invalid() {
+    let r=admit([1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,2u64,3u64,3552168748u64,1161331899u64,3049450508u64,882416679u64,4260038785u64,203u64,0u64,105u64,4u64,5u64],[1u64,1000u64,10u64,1u64,0u64],[1u64,1u64,1u64,1u64,1u64,65537u64,0u64,5u64,100u64,6u64,6u64],100u64,false,0u64);
+    assert!(r.status == 4u32);
+    assert!(r.role == 0u64);
+    assert!(r.negative == false);
+    assert!(r.magnitude == 0u64);
+    assert!(r.exponent_bias == 0u64);
+    assert!(r.grid_import == 0u64);
+    assert!(r.grid_export == 0u64);
+    assert!(r.sequence == 0u64);
+    assert!(r.grid_present == false);
+}

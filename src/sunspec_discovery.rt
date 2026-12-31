@@ -1,0 +1,113 @@
+#![targets("x86_64-linux")]
+/// Synthetic bounded SunSpec header scan in an already acquired fixed word window.
+/// No device addresses, network, automatic field decoding or measurement authority.
+/// status=0 denied (all values zero), status=1 complete valid structure;
+/// target_present=false is absence, not measurement zero. A valid scan is not authentication.
+#[derive(Copy, Clone)]
+pub struct SunSpecDescriptor {pub status:u32,pub model_count:u32,pub target_present:bool,pub offset:u32,pub length:u32}
+fn scan_denied()->SunSpecDescriptor{return SunSpecDescriptor{status:0,model_count:0,target_present:false,offset:0,length:0};}
+pub fn sunspec_discover(words:[u16;256],len:usize,target:u16,occurrence:u32)->SunSpecDescriptor {
+    if len<4 || len>256 || occurrence>23 || target==65535u16 || words[0]!=0x5375u16 || words[1]!=0x6e53u16 {return scan_denied();}
+    let mut cursor=2usize;
+    let mut count=0u32;
+    let mut seen=0u32;
+    let mut found=false;
+    let mut off=0u32;
+    let mut width=0u32;
+    while cursor<256 && count<=24 {
+        if cursor>=len || cursor+1>=len || cursor+1>=256 {return scan_denied();}
+        let id=words[cursor];
+        let length=words[cursor+1] as usize;
+        if id==65535u16 {
+            if length!=0 || cursor+2!=len {return scan_denied();}
+            return SunSpecDescriptor {status:1,model_count:count,target_present:found,offset:off,length:width};
+        }
+        if length==0 || count>=24 {return scan_denied();}
+        let Some(end)=(cursor+2).checked_add(length) else {return scan_denied();};
+        if end>len || end>256 {return scan_denied();}
+        if id==target {
+            if seen==occurrence {found=true;off=cursor as u32;width=length as u32;}
+            if seen>=24 {return scan_denied();}
+            seen=seen+1;
+        }
+        cursor=end;count=count+1;
+    }
+    return scan_denied();
+}
+#[test]
+fn sunspec_empty_valid(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=65535u16;let r=sunspec_discover(w,4,1u16,0);assert!(r.status==1 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_one_model(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=1u16;w[5]=65535u16;let r=sunspec_discover(w,7,1u16,0);assert!(r.status==1 && r.model_count==1 && r.target_present==true && r.offset==2 && r.length==1);}
+
+#[test]
+fn sunspec_other_absent(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=1u16;w[5]=65535u16;let r=sunspec_discover(w,7,2u16,0);assert!(r.status==1 && r.model_count==1 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_second_model(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=2u16;w[6]=2u16;w[7]=3u16;w[11]=65535u16;let r=sunspec_discover(w,13,2u16,0);assert!(r.status==1 && r.model_count==2 && r.target_present==true && r.offset==6 && r.length==3);}
+
+#[test]
+fn sunspec_repeat_first(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=101u16;w[3]=1u16;w[5]=101u16;w[6]=2u16;w[9]=65535u16;let r=sunspec_discover(w,11,101u16,0);assert!(r.status==1 && r.model_count==2 && r.target_present==true && r.offset==2 && r.length==1);}
+
+#[test]
+fn sunspec_repeat_second(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=101u16;w[3]=1u16;w[5]=101u16;w[6]=2u16;w[9]=65535u16;let r=sunspec_discover(w,11,101u16,1);assert!(r.status==1 && r.model_count==2 && r.target_present==true && r.offset==5 && r.length==2);}
+
+#[test]
+fn sunspec_repeat_absent(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=101u16;w[3]=1u16;w[5]=101u16;w[6]=2u16;w[9]=65535u16;let r=sunspec_discover(w,11,101u16,2);assert!(r.status==1 && r.model_count==2 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_wrong_magic(){let mut w=[0u16;256];w[2]=65535u16;let r=sunspec_discover(w,4,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_bad_second_magic(){let mut w=[0u16;256];w[0]=21365u16;w[2]=65535u16;let r=sunspec_discover(w,4,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_truncated_magic(){let mut w=[0u16;256];w[0]=21365u16;let r=sunspec_discover(w,1,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_len_over(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=65535u16;let r=sunspec_discover(w,257,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_truncated_header(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;let r=sunspec_discover(w,3,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_truncated_payload(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=8u16;w[4]=2u16;w[5]=65535u16;let r=sunspec_discover(w,7,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_zero_nonterminal(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[4]=65535u16;let r=sunspec_discover(w,6,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_term_wrong_len(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=65535u16;w[3]=1u16;let r=sunspec_discover(w,5,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_missing_terminal(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=1u16;let r=sunspec_discover(w,5,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_late_malformed(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=1u16;w[5]=2u16;w[6]=4u16;w[8]=65535u16;let r=sunspec_discover(w,10,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_trailing(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=1u16;w[5]=65535u16;let r=sunspec_discover(w,8,1u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_invalid_occ(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=1u16;w[5]=65535u16;let r=sunspec_discover(w,7,1u16,24);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_terminal_target(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=65535u16;let r=sunspec_discover(w,4,65535u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_max_24(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=7u16;w[3]=1u16;w[5]=7u16;w[6]=1u16;w[8]=7u16;w[9]=1u16;w[11]=7u16;w[12]=1u16;w[14]=7u16;w[15]=1u16;w[17]=7u16;w[18]=1u16;w[20]=7u16;w[21]=1u16;w[23]=7u16;w[24]=1u16;w[26]=7u16;w[27]=1u16;w[29]=7u16;w[30]=1u16;w[32]=7u16;w[33]=1u16;w[35]=7u16;w[36]=1u16;w[38]=7u16;w[39]=1u16;w[41]=7u16;w[42]=1u16;w[44]=7u16;w[45]=1u16;w[47]=7u16;w[48]=1u16;w[50]=7u16;w[51]=1u16;w[53]=7u16;w[54]=1u16;w[56]=7u16;w[57]=1u16;w[59]=7u16;w[60]=1u16;w[62]=7u16;w[63]=1u16;w[65]=7u16;w[66]=1u16;w[68]=7u16;w[69]=1u16;w[71]=7u16;w[72]=1u16;w[74]=65535u16;let r=sunspec_discover(w,76,7u16,23);assert!(r.status==1 && r.model_count==24 && r.target_present==true && r.offset==71 && r.length==1);}
+
+#[test]
+fn sunspec_too_many(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=7u16;w[3]=1u16;w[5]=7u16;w[6]=1u16;w[8]=7u16;w[9]=1u16;w[11]=7u16;w[12]=1u16;w[14]=7u16;w[15]=1u16;w[17]=7u16;w[18]=1u16;w[20]=7u16;w[21]=1u16;w[23]=7u16;w[24]=1u16;w[26]=7u16;w[27]=1u16;w[29]=7u16;w[30]=1u16;w[32]=7u16;w[33]=1u16;w[35]=7u16;w[36]=1u16;w[38]=7u16;w[39]=1u16;w[41]=7u16;w[42]=1u16;w[44]=7u16;w[45]=1u16;w[47]=7u16;w[48]=1u16;w[50]=7u16;w[51]=1u16;w[53]=7u16;w[54]=1u16;w[56]=7u16;w[57]=1u16;w[59]=7u16;w[60]=1u16;w[62]=7u16;w[63]=1u16;w[65]=7u16;w[66]=1u16;w[68]=7u16;w[69]=1u16;w[71]=7u16;w[72]=1u16;w[74]=7u16;w[75]=1u16;w[77]=65535u16;let r=sunspec_discover(w,79,7u16,0);assert!(r.status==0 && r.model_count==0 && r.target_present==false && r.offset==0 && r.length==0);}
+
+#[test]
+fn sunspec_exact_cap(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=8u16;w[3]=250u16;w[254]=65535u16;let r=sunspec_discover(w,256,8u16,0);assert!(r.status==1 && r.model_count==1 && r.target_present==true && r.offset==2 && r.length==250);}
+
+#[test]
+fn sunspec_reported_window(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=1u16;w[5]=65535u16;let r=sunspec_discover(w,7,1u16,0);assert!(r.status==1 && r.model_count==1 && r.target_present==true && r.offset==2 && r.length==1);}
+
+#[test]
+fn sunspec_unknown_model(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=65534u16;w[3]=1u16;w[5]=65535u16;let r=sunspec_discover(w,7,65534u16,0);assert!(r.status==1 && r.model_count==1 && r.target_present==true && r.offset==2 && r.length==1);}
+
+#[test]
+fn sunspec_target_inside_payload(){let mut w=[0u16;256];w[0]=21365u16;w[1]=28243u16;w[2]=1u16;w[3]=3u16;w[4]=7u16;w[5]=1u16;w[7]=65535u16;let r=sunspec_discover(w,9,7u16,0);assert!(r.status==1 && r.model_count==1 && r.target_present==false && r.offset==0 && r.length==0);}

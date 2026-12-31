@@ -1,0 +1,1459 @@
+{
+  "schema": 1,
+  "source": "https://www.idm-energie.at/wp-content/uploads/2021/04/tu_de_812184_myiDMenergy_PV_Variable-Stromtarife_Navigator-2.0.pdf",
+  "scope": "Conditional synthetic binary32 representation only; actual device FLOAT encoding, FC, word order and firmware not established. Mathematical W interval not physical accuracy.",
+  "bits": [
+    {
+      "name": "positive_zero",
+      "bits": 0,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "negative_zero",
+      "bits": 2147483648,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "minimum_positive_subnormal",
+      "bits": 1,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "maximum_positive_subnormal",
+      "bits": 8388607,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "minimum_positive_normal",
+      "bits": 8388608,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "exact_binary_value_0_9765625_w",
+      "bits": 981467136,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "exact_binary_value_1_953125_w",
+      "bits": 989855744,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1,
+        "hi_w": 2
+      }
+    },
+    {
+      "name": "float_immediately_below_decimal_0_001_kw",
+      "bits": 981668462,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "nearest_float_to_decimal_0_001_kw_is_above_1_w",
+      "bits": 981668463,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1,
+        "hi_w": 2
+      }
+    },
+    {
+      "name": "float_immediately_above_decimal_0_001_kw",
+      "bits": 981668464,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1,
+        "hi_w": 2
+      }
+    },
+    {
+      "name": "float_immediately_below_1_kw",
+      "bits": 1065353215,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 999,
+        "hi_w": 1000
+      }
+    },
+    {
+      "name": "exactly_1_kw",
+      "bits": 1065353216,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1000,
+        "hi_w": 1000
+      }
+    },
+    {
+      "name": "float_immediately_above_1_kw",
+      "bits": 1065353217,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1000,
+        "hi_w": 1001
+      }
+    },
+    {
+      "name": "exact_binary_value_1000_9765625_w",
+      "bits": 1065361408,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1000,
+        "hi_w": 1001
+      }
+    },
+    {
+      "name": "exactly_1_5_kw",
+      "bits": 1069547520,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1500,
+        "hi_w": 1500
+      }
+    },
+    {
+      "name": "float_immediately_below_100_kw",
+      "bits": 1120403455,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 99999,
+        "hi_w": 100000
+      }
+    },
+    {
+      "name": "exactly_100_kw",
+      "bits": 1120403456,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 100000,
+        "hi_w": 100000
+      }
+    },
+    {
+      "name": "float_immediately_above_100_kw",
+      "bits": 1120403457,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "exactly_101_kw_above_bound",
+      "bits": 1120534528,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "maximum_finite_binary32_above_bound",
+      "bits": 2139095039,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "positive_infinity",
+      "bits": 2139095040,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "negative_infinity",
+      "bits": 4286578688,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "quiet_nan",
+      "bits": 2143289344,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "signaling_nan_payload",
+      "bits": 2141192192,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "negative_minimum_subnormal_is_nonzero",
+      "bits": 2147483649,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "negative_maximum_subnormal",
+      "bits": 2155872255,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "negative_1_kw",
+      "bits": 3212836864,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "valid_1_kw_but_stale",
+      "bits": 1065353216,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "valid_1_kw_but_order_unconfirmed",
+      "bits": 1065353216,
+      "flags": [
+        false,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "valid_1_kw_but_identity_unconfirmed",
+      "bits": 1065353216,
+      "flags": [
+        true,
+        true,
+        false
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "valid_1_kw_but_all_flags_false",
+      "bits": 1065353216,
+      "flags": [
+        false,
+        false,
+        false
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "positive_zero_but_stale",
+      "bits": 0,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "nan_with_all_flags_false_invalid_precedes_unavailable",
+      "bits": 2143289344,
+      "flags": [
+        false,
+        false,
+        false
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "negative_value_with_stale_flag_invalid_precedes_unavailable",
+      "bits": 3212836864,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "above_100_kw_with_unconfirmed_flags_invalid_precedes_unavailable",
+      "bits": 1120403457,
+      "flags": [
+        false,
+        true,
+        false
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_0",
+      "bits": 218822738,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_1",
+      "bits": 3156503982,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_2",
+      "bits": 2893849935,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_3",
+      "bits": 83874399,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_4",
+      "bits": 3007950425,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_5",
+      "bits": 961889252,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_6",
+      "bits": 981745137,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1,
+        "hi_w": 2
+      }
+    },
+    {
+      "name": "oracle_7",
+      "bits": 2598365878,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_8",
+      "bits": 3172491933,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_9",
+      "bits": 793477976,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_10",
+      "bits": 2275520213,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_11",
+      "bits": 1184726602,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_12",
+      "bits": 530700574,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_13",
+      "bits": 3209371658,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_14",
+      "bits": 2877316091,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_15",
+      "bits": 303866142,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_16",
+      "bits": 2302350820,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_17",
+      "bits": 1991069184,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_18",
+      "bits": 637004124,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_19",
+      "bits": 2942871343,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_20",
+      "bits": 3887553769,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_21",
+      "bits": 579109172,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_22",
+      "bits": 2750429954,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_23",
+      "bits": 2660770950,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_24",
+      "bits": 923021868,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_25",
+      "bits": 2829086118,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_26",
+      "bits": 368932071,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_27",
+      "bits": 1004596504,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 6,
+        "hi_w": 7
+      }
+    },
+    {
+      "name": "oracle_28",
+      "bits": 3039648177,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_29",
+      "bits": 3284272988,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_30",
+      "bits": 875821835,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_31",
+      "bits": 2636911854,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_32",
+      "bits": 1396758389,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_33",
+      "bits": 339182159,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_34",
+      "bits": 2938401135,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_35",
+      "bits": 978448386,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_36",
+      "bits": 94564216,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_37",
+      "bits": 2680181377,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_38",
+      "bits": 3312434195,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_39",
+      "bits": 635834966,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_40",
+      "bits": 2571249083,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_41",
+      "bits": 3080268792,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_42",
+      "bits": 429588212,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_43",
+      "bits": 2863878121,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_44",
+      "bits": 3143843393,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_45",
+      "bits": 483918507,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_46",
+      "bits": 2607521307,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_47",
+      "bits": 4068981950,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_48",
+      "bits": 286604549,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_49",
+      "bits": 2160069278,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_50",
+      "bits": 4233837951,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_51",
+      "bits": 640724177,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_52",
+      "bits": 2161993223,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_53",
+      "bits": 2642786260,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_54",
+      "bits": 878952738,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_55",
+      "bits": 2406921252,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_56",
+      "bits": 289619277,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_57",
+      "bits": 460504645,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_58",
+      "bits": 2861780231,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_59",
+      "bits": 2622072506,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_60",
+      "bits": 74221262,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 0,
+        "hi_w": 1
+      }
+    },
+    {
+      "name": "oracle_61",
+      "bits": 2592739836,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_62",
+      "bits": 1513637163,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "oracle_63",
+      "bits": 901027979,
+      "flags": [
+        true,
+        false,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    }
+  ],
+  "words": [
+    {
+      "name": "high_first_1kw",
+      "order": 1,
+      "first": 16256,
+      "second": 0,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1000,
+        "hi_w": 1000
+      }
+    },
+    {
+      "name": "low_first_1kw",
+      "order": 2,
+      "first": 0,
+      "second": 16256,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 2,
+        "lo_w": 1000,
+        "hi_w": 1000
+      }
+    },
+    {
+      "name": "unverified_order",
+      "order": 1,
+      "first": 16256,
+      "second": 0,
+      "flags": [
+        false,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 1,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    },
+    {
+      "name": "invalid_order",
+      "order": 3,
+      "first": 16256,
+      "second": 0,
+      "flags": [
+        true,
+        true,
+        true
+      ],
+      "expected": {
+        "status": 0,
+        "lo_w": 0,
+        "hi_w": 0
+      }
+    }
+  ]
+}

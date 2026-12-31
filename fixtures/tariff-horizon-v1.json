@@ -1,0 +1,412 @@
+{
+  "version": 1,
+  "scope": "Synthetic tariff-only EV scheduling with normalized independent per-slot energy caps; no battery, grid action or physical readiness. Every input array is fixed 192 and canonical zero beyond n. Earliest-index tie break. Exact cost in nano-EUR. No partial schedule on reject. Status 0 success,1 shortfall,2 gate,3 malformed.",
+  "cases": [
+    {
+      "name": "signed_price_order",
+      "n": 24,
+      "dt": 60,
+      "d": 24,
+      "g": 100,
+      "cap": [
+        [
+          0,
+          60
+        ],
+        [
+          1,
+          70
+        ]
+      ],
+      "price": [
+        [
+          0,
+          -5
+        ],
+        [
+          1,
+          3
+        ]
+      ],
+      "alloc": [
+        [
+          0,
+          60
+        ],
+        [
+          1,
+          40
+        ]
+      ],
+      "s": 0,
+      "c": -180
+    },
+    {
+      "name": "earliest_tie",
+      "n": 48,
+      "dt": 30,
+      "d": 48,
+      "g": 55,
+      "cap": [
+        [
+          0,
+          40
+        ],
+        [
+          1,
+          40
+        ]
+      ],
+      "price": [
+        [
+          0,
+          7
+        ],
+        [
+          1,
+          7
+        ]
+      ],
+      "alloc": [
+        [
+          0,
+          40
+        ],
+        [
+          1,
+          15
+        ]
+      ],
+      "s": 0,
+      "c": 385
+    },
+    {
+      "name": "deadline_shortfall",
+      "n": 24,
+      "dt": 60,
+      "d": 2,
+      "g": 80,
+      "cap": [
+        [
+          0,
+          40
+        ],
+        [
+          1,
+          30
+        ],
+        [
+          2,
+          100
+        ]
+      ],
+      "price": [
+        [
+          2,
+          -99
+        ]
+      ],
+      "alloc": [],
+      "s": 1,
+      "short": 10,
+      "c": 0
+    },
+    {
+      "name": "deadline_earliest_feasible",
+      "n": 24,
+      "dt": 60,
+      "d": 2,
+      "g": 50,
+      "cap": [
+        [
+          0,
+          40
+        ],
+        [
+          1,
+          30
+        ],
+        [
+          2,
+          100
+        ]
+      ],
+      "price": [
+        [
+          0,
+          6
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          -99
+        ]
+      ],
+      "alloc": [
+        [
+          0,
+          20
+        ],
+        [
+          1,
+          30
+        ]
+      ],
+      "s": 0,
+      "c": 180
+    },
+    {
+      "name": "late_horizon_boundary",
+      "n": 192,
+      "dt": 15,
+      "d": 192,
+      "g": 12,
+      "cap": [
+        [
+          191,
+          12
+        ]
+      ],
+      "price": [
+        [
+          191,
+          -7
+        ]
+      ],
+      "alloc": [
+        [
+          191,
+          12
+        ]
+      ],
+      "s": 0,
+      "c": -84
+    },
+    {
+      "name": "zero_goal",
+      "n": 24,
+      "dt": 60,
+      "d": 24,
+      "g": 0,
+      "cap": [
+        [
+          0,
+          100
+        ]
+      ],
+      "price": [
+        [
+          0,
+          -10000000
+        ]
+      ],
+      "alloc": [],
+      "s": 0,
+      "c": 0
+    },
+    {
+      "name": "zero_deadline",
+      "n": 24,
+      "dt": 60,
+      "d": 0,
+      "g": 100,
+      "cap": [
+        [
+          0,
+          100
+        ]
+      ],
+      "price": [],
+      "alloc": [],
+      "s": 1,
+      "short": 100,
+      "c": 0
+    },
+    {
+      "name": "invalid_duration",
+      "n": 24,
+      "dt": 15,
+      "d": 24,
+      "g": 0,
+      "cap": [],
+      "price": [],
+      "alloc": [],
+      "s": 3,
+      "c": 0
+    },
+    {
+      "name": "invalid_interval",
+      "n": 24,
+      "dt": 20,
+      "d": 24,
+      "g": 0,
+      "cap": [],
+      "price": [],
+      "alloc": [],
+      "s": 3,
+      "c": 0
+    },
+    {
+      "name": "invalid_n",
+      "n": 193,
+      "dt": 15,
+      "d": 24,
+      "g": 0,
+      "cap": [],
+      "price": [],
+      "alloc": [],
+      "s": 3,
+      "c": 0
+    },
+    {
+      "name": "invalid_deadline",
+      "n": 24,
+      "dt": 60,
+      "d": 25,
+      "g": 0,
+      "cap": [],
+      "price": [],
+      "alloc": [],
+      "s": 3,
+      "c": 0
+    },
+    {
+      "name": "invalid_cap",
+      "n": 24,
+      "dt": 60,
+      "d": 1,
+      "g": 0,
+      "cap": [
+        [
+          20,
+          100001
+        ]
+      ],
+      "price": [],
+      "alloc": [],
+      "s": 3,
+      "c": 0
+    },
+    {
+      "name": "invalid_price",
+      "n": 24,
+      "dt": 60,
+      "d": 1,
+      "g": 0,
+      "cap": [],
+      "price": [
+        [
+          20,
+          10000001
+        ]
+      ],
+      "alloc": [],
+      "s": 3,
+      "c": 0
+    },
+    {
+      "name": "inactive_tail",
+      "n": 24,
+      "dt": 60,
+      "d": 24,
+      "g": 0,
+      "cap": [
+        [
+          24,
+          1
+        ]
+      ],
+      "price": [],
+      "alloc": [],
+      "s": 3,
+      "c": 0
+    },
+    {
+      "name": "stale_gate",
+      "n": 24,
+      "dt": 60,
+      "d": 24,
+      "g": 1,
+      "cap": [
+        [
+          0,
+          1
+        ]
+      ],
+      "price": [],
+      "alloc": [],
+      "s": 2,
+      "c": 0,
+      "fresh": false
+    },
+    {
+      "name": "hold_gate",
+      "n": 24,
+      "dt": 60,
+      "d": 24,
+      "g": 1,
+      "cap": [
+        [
+          0,
+          1
+        ]
+      ],
+      "price": [],
+      "alloc": [],
+      "s": 2,
+      "c": 0,
+      "hold": true
+    },
+    {
+      "name": "island_gate",
+      "n": 24,
+      "dt": 60,
+      "d": 24,
+      "g": 1,
+      "cap": [
+        [
+          0,
+          1
+        ]
+      ],
+      "price": [],
+      "alloc": [],
+      "s": 2,
+      "c": 0,
+      "grid": false
+    },
+    {
+      "name": "max_cost",
+      "n": 192,
+      "dt": 15,
+      "d": 192,
+      "g": 19200000,
+      "cap": [],
+      "price": [],
+      "alloc": [],
+      "baseCap": 100000,
+      "basePrice": 10000000,
+      "baseAlloc": 100000,
+      "s": 0,
+      "c": 192000000000000
+    },
+    {
+      "name": "max_negative_cost",
+      "n": 192,
+      "dt": 15,
+      "d": 192,
+      "g": 19200000,
+      "cap": [],
+      "price": [],
+      "alloc": [],
+      "baseCap": 100000,
+      "basePrice": -10000000,
+      "baseAlloc": 100000,
+      "s": 0,
+      "c": -192000000000000
+    }
+  ]
+}

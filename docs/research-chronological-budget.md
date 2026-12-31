@@ -1,0 +1,5 @@
+# Chronological reserve advisory (two slots, research only)
+
+Input is normalized battery-side usable Wh and two ordered synthetic, complete and verified observations. The flags are fixtures, not real authenticated provenance. For each slot, net demand is worst-case demand less conservative PV. Backward propagation starts at reserve and computes the energy required at slot entry, floored at reserve. The abstract requirement cannot exceed usable capacity. If a tail is infeasible, no numeric recommendations are emitted; the reported suffix index is the first rejection in the **backwards** recurrence, not a forward chronological failure estimate. Identical total demand/PV may result in different starting requirements because generation cannot cover earlier consumption.
+
+This result does **not** establish within-slot ordering, power/rates, efficiency, grid availability, island safety, actual price/PV or physical command authority. No device I/O; no actual control. Both languages implement the same 24 named synthetic vectors. The eventual 24–48 hour optimizer must enforce all source freshness, physical and tariff constraints separately.

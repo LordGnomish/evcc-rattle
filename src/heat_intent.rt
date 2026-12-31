@@ -1,0 +1,476 @@
+#![targets("x86_64-linux")]
+// Pure discretionary heat-pump comfort candidate, no equipment command or setpoint. Normal autonomous heating is unchanged for every outcome including rejection, budget loss and expiry. Installer limits are supplied explicitly; the numbers in tests are synthetic, not commissioning settings. Independent budget/peak/source and protected-mode evidence are required; battery reserve subtracts rounded-up worst-case DC energy after other committed obligations. No thermal-capacity inference, optimistic PV subtraction, firmware override, duplicate writer, arbitrary live target or actual application authorization.
+#[derive(Copy, Clone)]
+pub struct HeatInput {pub want_boost:bool,pub profile_verified:bool,pub mirror_verified:bool,pub mirror_safe:bool,pub single_writer:bool,pub frost:bool,pub defrost:bool,pub dhw_hygiene:bool,pub compressor_lockout:bool,pub manual_hold:bool,pub maintenance:bool,pub island:bool,pub snapshot_verified:bool,pub budget_verified:bool,pub lease_verified:bool,pub controller:u64,pub expected_controller:u64,pub profile:u64,pub expected_profile:u64,pub lease:u64,pub expected_lease:u64,pub plan:u64,pub expected_plan:u64,pub snapshot_seq:u64,pub last_seq:u64,pub now:u64,pub capture:u64,pub snapshot_ttl:u64,pub budget_capture:u64,pub budget_ttl:u64,pub mirror_expires:u64,pub lease_expires:u64,pub plan_start:u64,pub plan_end:u64,pub max_duration:u64,pub last_change:u64,pub min_interval:u64,pub continuous_verified:bool,pub continuous_since:u64,pub dwell:u64,pub power_upper:u64,pub max_power:u64,pub max_energy:u64,pub budget_power:u64,pub budget_energy:u64,pub forecast_required:bool,pub forecast_verified:bool,pub tariff_required:bool,pub tariff_verified:bool,pub power_bound_verified:bool,pub source_verified:bool,pub battery_mode:u8,pub battery_verified:bool,pub eff_bp:u64,pub available_dc:u64,pub other_dc:u64,pub reserve_dc:u64}
+#[derive(Copy, Clone)]
+pub struct HeatResult {pub status:u8,pub ac_wh:u64,pub battery_dc_wh:u64,pub expires:u64,pub plan:u64,pub lease:u64,pub snapshot_seq:u64,pub upper_w:u64}
+fn heat_empty(status:u8)->HeatResult {return HeatResult {status:status,ac_wh:0,battery_dc_wh:0,expires:0,plan:0,lease:0,snapshot_seq:0,upper_w:0};}
+pub fn heat_intent(x:HeatInput)->HeatResult {
+    if !x.want_boost {return heat_empty(0);}
+    if !x.mirror_verified || x.mirror_expires<=x.now {return heat_empty(4);}
+    if !x.mirror_safe || x.frost || x.defrost || x.dhw_hygiene || x.compressor_lockout || x.manual_hold || x.maintenance || x.island {return heat_empty(2);}
+    if !x.profile_verified || x.expected_controller==0 || x.expected_profile==0 || x.expected_lease==0 || x.expected_plan==0 || x.snapshot_ttl==0 || x.budget_ttl==0 || x.max_duration==0 || x.min_interval==0 || x.dwell==0 || x.power_upper==0 || x.max_power==0 || x.max_energy==0 {return heat_empty(3);}
+    if !x.single_writer || !x.lease_verified || x.lease_expires<=x.now || x.controller!=x.expected_controller || x.profile!=x.expected_profile || x.lease!=x.expected_lease || x.plan!=x.expected_plan {return heat_empty(5);}
+    if !x.snapshot_verified || !x.budget_verified || !x.power_bound_verified || x.snapshot_seq<=x.last_seq || x.capture>x.now || x.budget_capture>x.now || x.last_change>x.now || x.plan_start>x.now || x.plan_end<=x.now {return heat_empty(4);}
+    let Some(age)=x.now.checked_sub(x.capture) else {return heat_empty(4);};
+    let Some(budget_age)=x.now.checked_sub(x.budget_capture) else {return heat_empty(4);};
+    if age>=x.snapshot_ttl || budget_age>=x.budget_ttl || (x.forecast_required && !x.forecast_verified) || (x.tariff_required && !x.tariff_verified) {return heat_empty(4);}
+    let Some(duration)=x.plan_end.checked_sub(x.plan_start) else {return heat_empty(3);};
+    if duration>x.max_duration {return heat_empty(3);}
+    if !x.continuous_verified || x.continuous_since>x.capture {return heat_empty(6);}
+    let Some(held)=x.now.checked_sub(x.continuous_since) else {return heat_empty(6);};
+    let Some(interval)=x.now.checked_sub(x.last_change) else {return heat_empty(6);};
+    if held<x.dwell || interval<x.min_interval {return heat_empty(6);}
+    if x.power_upper>x.max_power || x.power_upper>x.budget_power {return heat_empty(7);}
+    let Some(remaining)=x.plan_end.checked_sub(x.now) else {return heat_empty(4);};
+    let Some(watt_seconds)=x.power_upper.checked_mul(remaining) else {return heat_empty(3);};
+    let ac_floor=watt_seconds/3600;
+    let ac_extra:u64=if watt_seconds%3600==0 {0} else {1};
+    let Some(ac)=ac_floor.checked_add(ac_extra) else {return heat_empty(3);};
+    if ac>x.max_energy || ac>x.budget_energy {return heat_empty(7);}
+    if !x.source_verified || (x.battery_mode!=1 && x.battery_mode!=2) {return heat_empty(9);}
+    let mut dc:u64=0;
+    if x.battery_mode==2 {
+        if !x.battery_verified || x.eff_bp==0 || x.eff_bp>10000 {return heat_empty(9);}
+        let Some(scaled)=ac.checked_mul(10000u64) else {return heat_empty(3);};
+        let dc_floor=scaled/x.eff_bp;
+        let dc_extra:u64=if scaled%x.eff_bp==0 {0} else {1};
+        let Some(dc_final)=dc_floor.checked_add(dc_extra) else {return heat_empty(3);};
+        dc=dc_final;
+        let Some(after_other)=x.available_dc.checked_sub(x.other_dc) else {return heat_empty(8);};
+        let Some(after_reserve)=after_other.checked_sub(x.reserve_dc) else {return heat_empty(8);};
+        if dc>after_reserve {return heat_empty(8);}
+    }
+    let Some(snapshot_end)=x.capture.checked_add(x.snapshot_ttl) else {return heat_empty(3);};
+    let Some(budget_end)=x.budget_capture.checked_add(x.budget_ttl) else {return heat_empty(3);};
+    let mut expires=x.plan_end;
+    if expires>x.lease_expires {expires=x.lease_expires;}
+    if expires>x.mirror_expires {expires=x.mirror_expires;}
+    if expires>snapshot_end {expires=snapshot_end;}
+    if expires>budget_end {expires=budget_end;}
+    return HeatResult {status:1,ac_wh:ac,battery_dc_wh:dc,expires:expires,plan:x.plan,lease:x.lease,snapshot_seq:x.snapshot_seq,upper_w:x.power_upper};
+}
+fn test_heat()->HeatInput {return HeatInput {want_boost:true,profile_verified:true,mirror_verified:true,mirror_safe:true,single_writer:true,frost:false,defrost:false,dhw_hygiene:false,compressor_lockout:false,manual_hold:false,maintenance:false,island:false,snapshot_verified:true,budget_verified:true,lease_verified:true,controller:1,expected_controller:1,profile:2,expected_profile:2,lease:3,expected_lease:3,plan:4,expected_plan:4,snapshot_seq:11,last_seq:10,now:1000,capture:990,snapshot_ttl:100,budget_capture:995,budget_ttl:50,mirror_expires:1060,lease_expires:1100,plan_start:980,plan_end:1120,max_duration:200,last_change:900,min_interval:60,continuous_verified:true,continuous_since:950,dwell:30,power_upper:3000,max_power:5000,max_energy:150,budget_power:4000,budget_energy:120,forecast_required:true,forecast_verified:true,tariff_required:true,tariff_verified:true,power_bound_verified:true,source_verified:true,battery_mode:2,battery_verified:true,eff_bp:9000,available_dc:1000,other_dc:200,reserve_dc:500};}
+#[test]
+fn heat_nominal() {
+    let x=test_heat();
+
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_normal_no_influence() {
+    let mut x=test_heat();
+    x.want_boost=false;
+    let r=heat_intent(x);assert!(r.status==0 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_frost_protected() {
+    let mut x=test_heat();
+    x.frost=true;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_defrost_protected() {
+    let mut x=test_heat();
+    x.defrost=true;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_dhw_hygiene_protected() {
+    let mut x=test_heat();
+    x.dhw_hygiene=true;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_compressor_lockout_protected() {
+    let mut x=test_heat();
+    x.compressor_lockout=true;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_manual_hold_protected() {
+    let mut x=test_heat();
+    x.manual_hold=true;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_maintenance_protected() {
+    let mut x=test_heat();
+    x.maintenance=true;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_island_protected() {
+    let mut x=test_heat();
+    x.island=true;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_mirror_unknown() {
+    let mut x=test_heat();
+    x.mirror_verified=false;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_mirror_unsafe() {
+    let mut x=test_heat();
+    x.mirror_safe=false;
+    let r=heat_intent(x);assert!(r.status==2 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_mirror_expired() {
+    let mut x=test_heat();
+    x.mirror_expires=1000;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_mirror_limits_expiry() {
+    let mut x=test_heat();
+    x.mirror_expires=1010;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1010 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_profile_unverified() {
+    let mut x=test_heat();
+    x.profile_verified=false;
+    let r=heat_intent(x);assert!(r.status==3 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_zero_profile() {
+    let mut x=test_heat();
+    x.expected_profile=0;
+    x.profile=0;
+    let r=heat_intent(x);assert!(r.status==3 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_wrong_profile() {
+    let mut x=test_heat();
+    x.profile=9;
+    let r=heat_intent(x);assert!(r.status==5 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_wrong_controller() {
+    let mut x=test_heat();
+    x.controller=9;
+    let r=heat_intent(x);assert!(r.status==5 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_revoked_lease() {
+    let mut x=test_heat();
+    x.lease=9;
+    let r=heat_intent(x);assert!(r.status==5 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_lease_expired() {
+    let mut x=test_heat();
+    x.lease_expires=1000;
+    let r=heat_intent(x);assert!(r.status==5 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_lease_limits_expiry() {
+    let mut x=test_heat();
+    x.lease_expires=1005;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1005 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_lease_unverified() {
+    let mut x=test_heat();
+    x.lease_verified=false;
+    let r=heat_intent(x);assert!(r.status==5 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_second_writer() {
+    let mut x=test_heat();
+    x.single_writer=false;
+    let r=heat_intent(x);assert!(r.status==5 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_plan_mismatch() {
+    let mut x=test_heat();
+    x.plan=5;
+    let r=heat_intent(x);assert!(r.status==5 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_plan_stale() {
+    let mut x=test_heat();
+    x.plan_end=1000;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_plan_future() {
+    let mut x=test_heat();
+    x.plan_start=1001;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_plan_reversed() {
+    let mut x=test_heat();
+    x.plan_start=1200;
+    x.plan_end=1100;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_plan_too_long() {
+    let mut x=test_heat();
+    x.max_duration=139;
+    let r=heat_intent(x);assert!(r.status==3 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_snapshot_unknown() {
+    let mut x=test_heat();
+    x.snapshot_verified=false;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_snapshot_replay() {
+    let mut x=test_heat();
+    x.snapshot_seq=10;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_snapshot_future() {
+    let mut x=test_heat();
+    x.capture=1001;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_snapshot_ttl_boundary() {
+    let mut x=test_heat();
+    x.capture=900;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_snapshot_ttl_edge() {
+    let mut x=test_heat();
+    x.capture=901;
+    x.continuous_since=900;
+    x.dwell=30;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1001 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_budget_unverified() {
+    let mut x=test_heat();
+    x.budget_verified=false;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_budget_future() {
+    let mut x=test_heat();
+    x.budget_capture=1001;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_budget_ttl_boundary() {
+    let mut x=test_heat();
+    x.budget_capture=950;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_budget_ttl_edge() {
+    let mut x=test_heat();
+    x.budget_capture=951;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1001 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_forecast_required_missing() {
+    let mut x=test_heat();
+    x.forecast_verified=false;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_forecast_optional() {
+    let mut x=test_heat();
+    x.forecast_verified=false;
+    x.forecast_required=false;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_tariff_required_missing() {
+    let mut x=test_heat();
+    x.tariff_verified=false;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_tariff_optional() {
+    let mut x=test_heat();
+    x.tariff_verified=false;
+    x.tariff_required=false;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_continuity_missing() {
+    let mut x=test_heat();
+    x.continuous_verified=false;
+    let r=heat_intent(x);assert!(r.status==6 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_dwell_short() {
+    let mut x=test_heat();
+    x.continuous_since=971;
+    let r=heat_intent(x);assert!(r.status==6 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_dwell_equal() {
+    let mut x=test_heat();
+    x.continuous_since=970;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_history_newer_than_capture() {
+    let mut x=test_heat();
+    x.continuous_since=991;
+    let r=heat_intent(x);assert!(r.status==6 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_change_interval_short() {
+    let mut x=test_heat();
+    x.last_change=941;
+    let r=heat_intent(x);assert!(r.status==6 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_change_interval_equal() {
+    let mut x=test_heat();
+    x.last_change=940;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_future_change() {
+    let mut x=test_heat();
+    x.last_change=1001;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_unverified_peak() {
+    let mut x=test_heat();
+    x.power_bound_verified=false;
+    let r=heat_intent(x);assert!(r.status==4 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_peak_max() {
+    let mut x=test_heat();
+    x.power_upper=5001;
+    x.budget_power=6000;
+    let r=heat_intent(x);assert!(r.status==7 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_peak_budget() {
+    let mut x=test_heat();
+    x.budget_power=2999;
+    let r=heat_intent(x);assert!(r.status==7 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_power_zero() {
+    let mut x=test_heat();
+    x.power_upper=0;
+    let r=heat_intent(x);assert!(r.status==3 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_energy_budget() {
+    let mut x=test_heat();
+    x.budget_energy=99;
+    let r=heat_intent(x);assert!(r.status==7 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_energy_max() {
+    let mut x=test_heat();
+    x.max_energy=99;
+    let r=heat_intent(x);assert!(r.status==7 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_energy_budget_equal() {
+    let mut x=test_heat();
+    x.budget_energy=100;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_energy_ceil() {
+    let mut x=test_heat();
+    x.power_upper=3001;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==101 && r.battery_dc_wh==113 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3001);
+}
+#[test]
+fn heat_unknown_supply() {
+    let mut x=test_heat();
+    x.source_verified=false;
+    let r=heat_intent(x);assert!(r.status==9 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_unknown_battery_mode() {
+    let mut x=test_heat();
+    x.battery_mode=0;
+    let r=heat_intent(x);assert!(r.status==9 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_battery_unverified() {
+    let mut x=test_heat();
+    x.battery_verified=false;
+    let r=heat_intent(x);assert!(r.status==9 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_grid_only_verified() {
+    let mut x=test_heat();
+    x.battery_mode=1;
+    x.battery_verified=false;
+    x.eff_bp=0;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==0 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_efficiency_unknown() {
+    let mut x=test_heat();
+    x.eff_bp=0;
+    let r=heat_intent(x);assert!(r.status==9 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_efficiency_invalid() {
+    let mut x=test_heat();
+    x.eff_bp=10001;
+    let r=heat_intent(x);assert!(r.status==9 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_reserve_exact() {
+    let mut x=test_heat();
+    x.available_dc=812;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==100 && r.battery_dc_wh==112 && r.expires==1045 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==3000);
+}
+#[test]
+fn heat_reserve_below() {
+    let mut x=test_heat();
+    x.available_dc=811;
+    let r=heat_intent(x);assert!(r.status==8 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_other_exceeds_available() {
+    let mut x=test_heat();
+    x.other_dc=1001;
+    let r=heat_intent(x);assert!(r.status==8 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_reserve_exceeds_available() {
+    let mut x=test_heat();
+    x.reserve_dc=1001;
+    let r=heat_intent(x);assert!(r.status==8 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_multiply_overflow() {
+    let mut x=test_heat();
+    x.power_upper=18446744073709551615u64;
+    x.max_power=18446744073709551615u64;
+    x.budget_power=18446744073709551615u64;
+    x.max_energy=18446744073709551615u64;
+    x.budget_energy=18446744073709551615u64;
+    let r=heat_intent(x);assert!(r.status==3 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}
+#[test]
+fn heat_energy_exact_one_wh() {
+    let mut x=test_heat();
+    x.power_upper=1;
+    x.plan_end=1001;
+    x.budget_energy=1;
+    let r=heat_intent(x);assert!(r.status==1 && r.ac_wh==1 && r.battery_dc_wh==2 && r.expires==1001 && r.plan==4 && r.lease==3 && r.snapshot_seq==11 && r.upper_w==1);
+}
+#[test]
+fn heat_zero_budget() {
+    let mut x=test_heat();
+    x.budget_energy=0;
+    let r=heat_intent(x);assert!(r.status==7 && r.ac_wh==0 && r.battery_dc_wh==0 && r.expires==0 && r.plan==0 && r.lease==0 && r.snapshot_seq==0 && r.upper_w==0);
+}

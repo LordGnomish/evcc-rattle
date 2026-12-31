@@ -1,0 +1,21 @@
+#![targets("x86_64-linux")]
+use hems_admission::hems_synthetic_preview;
+#[derive(Copy, Clone)]
+#[repr(C)]
+struct HemsMcpRequest {scenario:u8}
+unsafe extern "C" {
+    safe fn cave_mcp_next(req:&mut HemsMcpRequest)->u8;
+    safe fn cave_mcp_reply(status:u8,total_w:u64,total_wh:u64,p0:u64,p1:u64,p2:u64,dc:u64,generation:u64,expires:u64)->u8;
+}
+#[unconfined]
+fn main()->u8 {
+    loop {
+        let mut req=HemsMcpRequest {scenario:0};
+        let action=cave_mcp_next(&mut req);
+        if action==0 {return 0;}
+        if action==1 {
+            let v=hems_synthetic_preview(req.scenario);let q=v.decision;
+            if cave_mcp_reply(q.status,q.total_w,q.total_wh,q.phase_ma[0],q.phase_ma[1],q.phase_ma[2],q.discretionary_dc_wh,v.generation,q.expires)!=1 {return 3;}
+        } else if action!=2 {return 3;}
+    }
+}

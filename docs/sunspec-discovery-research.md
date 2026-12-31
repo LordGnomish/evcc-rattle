@@ -1,0 +1,5 @@
+# SunSpec structural discovery (research)
+
+`src/sunspec_discovery.rt` scans an already-acquired bounded synthetic array of up to 256 16-bit words: validates `SunS`, exact terminal 65535/0, nonzero model lengths, complete bounds, no trailing data, at most 24 models, and a requested zero-based occurrence. A complete valid structure can report target absent; this is not measurement zero. Any malformed structure clears all descriptor fields. The descriptor offset points to the model header and length to the payload word count.
+
+Test target: `bazel test //:sunspec_discovery_test`. 26 native cases passed with the locally bootstrapped Rattle compiler; SHA256 of tested source `ff92975d9eb97edb27cd18f7f83e2c1feae9b9d47b1f9140fc1a9a3753d97694`. This is a conservative structural subset, not a complete SunSpec conformance suite. Model identity, device authentication, address selection, transport, vendor register semantics, scaling, actual sensor data and control are explicitly out of scope. Consult the official [SunSpec specifications](https://sunspec.org/specifications/) and exact commissioned device profile before any integration.

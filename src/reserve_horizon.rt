@@ -1,0 +1,546 @@
+#![targets("x86_64-linux")]
+
+// Pure planning arithmetic only. This issues no physical commands and makes
+// no rate or within-slot guarantee. All timestamps are UTC seconds.
+// Receipt flags are external fixture assertions, not actual source authentication.
+
+const MAX_SLOTS: usize = 192;
+const MAX_ENERGY: u64 = 100_000_000;
+const MIN_ELAPSED: u64 = 86_400;
+const MAX_ELAPSED: u64 = 172_800;
+
+#[derive(Copy, Clone)]
+pub struct HorizonSlot {
+    pub start: u64,
+    pub end: u64,
+    pub duration: u64,
+
+    pub complete: bool,
+    pub verified: bool,
+    pub has_pv: bool,
+    pub pv: u64,
+    pub has_demand: bool,
+    pub demand: u64,
+}
+
+#[derive(Copy, Clone)]
+pub struct HorizonInput {
+    pub n: usize,
+    pub slots: [HorizonSlot; MAX_SLOTS],
+
+    pub expected_start: u64,
+    pub expected_end: u64,
+    pub expected_source: u64,
+    pub expected_revision: u64,
+    pub actual_source: u64,
+    pub actual_revision: u64,
+
+    pub capture_verified: bool,
+    pub now: u64,
+    pub capture: u64,
+    pub ttl: u64,
+
+    pub capacity: u64,
+    pub reserve_floor: u64,
+    pub initial_soc:u64,
+    pub soc_verified:bool,
+    pub expected_clock:u64,
+    pub actual_clock:u64,
+    pub expected_epoch:u64,
+    pub actual_epoch:u64,
+}
+
+#[derive(Copy, Clone)]
+pub struct HorizonDecision {
+    pub code: u8,
+    pub start_required: u64,
+    pub additional: u64,
+    pub expiry: u64,
+    pub suffix_index: usize,
+}
+
+const ZERO_SLOT: HorizonSlot = HorizonSlot {
+    start: 0,
+    end: 0,
+    duration: 0,
+    complete: false,
+    verified: false,
+    has_pv: false,
+    pv: 0,
+    has_demand: false,
+    demand: 0,
+};
+
+fn invalid() -> HorizonDecision {
+    HorizonDecision {
+        code: 2,
+        start_required: 0,
+        additional: 0,
+        expiry: 0,
+        suffix_index: 0,
+    }
+}
+
+fn capacity_rejection(suffix_index: usize) -> HorizonDecision {
+    HorizonDecision {
+        code: 3,
+        start_required: 0,
+        additional: 0,
+        expiry: 0,
+        suffix_index: suffix_index,
+    }
+}
+
+fn allowed_duration(duration: u64) -> bool {
+    duration == 900 || duration == 1800 || duration == 3600
+}
+
+fn energy_in_bound(value: u64) -> bool {
+    value <= MAX_ENERGY
+}
+
+fn inactive_is_zero(slot: HorizonSlot) -> bool {
+    slot.start == 0
+        && slot.end == 0
+        && slot.duration == 0
+        && !slot.complete
+        && !slot.verified
+        && !slot.has_pv
+        && slot.pv == 0
+        && !slot.has_demand
+        && slot.demand == 0
+}
+
+// Valid output semantics:
+//   start_required = r[0]
+//   additional     = max(0, r[0] - initial_soc)
+//   expiry         = capture + ttl
+// Half-open expiry: now == expiry is invalid.
+pub fn evaluate(input: HorizonInput) -> HorizonDecision {
+    if input.n == 0 || input.n > MAX_SLOTS || input.expected_start==0 {
+        return invalid();
+    }
+
+    if !energy_in_bound(input.capacity) || input.capacity==0
+        || !energy_in_bound(input.reserve_floor) || input.reserve_floor>input.capacity || input.initial_soc>input.capacity || !input.soc_verified
+    {
+        return invalid();
+    }
+
+    if input.expected_source==0 || input.expected_source != input.actual_source
+        || input.expected_revision==0 || input.expected_revision != input.actual_revision || input.expected_clock==0 || input.expected_clock!=input.actual_clock || input.expected_epoch==0 || input.expected_epoch!=input.actual_epoch
+    {
+        return invalid();
+    }
+
+    if !input.capture_verified || input.capture==0 || input.capture > input.now || input.ttl==0 || input.ttl>86400 {
+        return invalid();
+    }
+
+    let expiry = match input.capture.checked_add(input.ttl) {
+        Some(value) => value,
+        None => return invalid(),
+    };
+    if input.now >= expiry {
+        return invalid();
+    }
+
+    let elapsed = match input.expected_end.checked_sub(input.expected_start) {
+        Some(value) => value,
+        None => return invalid(),
+    };
+    if elapsed < MIN_ELAPSED || elapsed > MAX_ELAPSED {
+        return invalid();
+    }
+
+    let mut cursor = input.expected_start;
+    let mut duration_sum = 0u64;
+    let mut i = 0usize;
+
+    while i < input.n && i < 192 {
+        let slot = input.slots[i];
+
+        if !slot.complete || !slot.verified || !slot.has_pv || !slot.has_demand {
+            return invalid();
+        }
+        if !energy_in_bound(slot.pv)
+            || !energy_in_bound(slot.demand)
+        {
+            return invalid();
+        }
+        if !allowed_duration(slot.duration) || slot.start != cursor {
+            return invalid();
+        }
+
+        let computed_end = match slot.start.checked_add(slot.duration) {
+            Some(value) => value,
+            None => return invalid(),
+        };
+        if slot.end != computed_end {
+            return invalid();
+        }
+
+        duration_sum = match duration_sum.checked_add(slot.duration) {
+            Some(value) => value,
+            None => return invalid(),
+        };
+
+        cursor = slot.end;
+        i = i + 1;
+    }
+
+    if cursor != input.expected_end || duration_sum != elapsed {
+        return invalid();
+    }
+
+    while i < MAX_SLOTS {
+        if !inactive_is_zero(input.slots[i]) {
+            return invalid();
+        }
+        i = i + 1;
+    }
+
+    // r[n] is the reserve at the terminal boundary; the reserve is already validated against capacity.
+
+    // next represents r[k+1]. Initializing next=F implements r[n]=F.
+    // Every iteration also applies max(F, ...), so F is a floor at EVERY
+    // boundary, not merely at the initial or terminal state.
+    let mut next = input.reserve_floor;
+    let mut k = input.n;
+
+    while k > 0 {
+        let Some(previous)=k.checked_sub(1) else {return invalid();}; k=previous; if k>=192 {return invalid();}
+
+        let gross = match next.checked_add(input.slots[k].demand) {
+            Some(value) => value,
+            None => return invalid(),
+        };
+
+        // Underflow means the unrestricted expression is negative. Since
+        // F >= 0, its contribution after max(F, ...) is zero here.
+        let net = match gross.checked_sub(input.slots[k].pv) {
+            Some(value) => value,
+            None => 0u64,
+        };
+
+        let need = if net < input.reserve_floor {
+            input.reserve_floor
+        } else {
+            net
+        };
+
+        if need > input.capacity {
+            return capacity_rejection(k + 1);
+        }
+        next = need;
+    }
+
+    let start_required = next;
+    let additional = match start_required.checked_sub(input.initial_soc) {
+        Some(value) => value,
+        None => 0u64,
+    };
+
+    HorizonDecision {
+        code: 1,
+        start_required: start_required,
+        additional: additional,
+        expiry: expiry,
+        suffix_index: 0,
+    }
+}
+
+// Synthetic test-vector helpers.
+
+const TEST_START: u64 = 1_700_000_000;
+const TEST_CAPTURE: u64 = 1_699_999_000;
+const TEST_NOW: u64 = 1_700_000_000;
+const TEST_TTL: u64 = 7_200;
+const TEST_EXPIRY: u64 = 1_700_006_200;
+
+fn synthetic(n: usize, duration: u64) -> HorizonInput {
+    let mut result = HorizonInput {
+        n: n,
+        slots: [ZERO_SLOT; 192],
+        expected_start: TEST_START,
+        expected_end: TEST_START,
+        expected_source: 42,
+        expected_revision: 7,
+        actual_source: 42,
+        actual_revision: 7,
+        capture_verified: true,
+        now: TEST_NOW,
+        capture: TEST_CAPTURE,
+        ttl: TEST_TTL,
+        capacity: 100,
+        reserve_floor: 0,
+        initial_soc:0,
+        soc_verified:true,
+        expected_clock:1,
+        actual_clock:1,
+        expected_epoch:2,
+        actual_epoch:2,
+    };
+
+    let mut cursor = TEST_START;
+    let mut i = 0usize;
+    while i < n && i < MAX_SLOTS {
+        let Some(end)=cursor.checked_add(duration) else {result.n=0;return result;};
+        result.slots[i] = HorizonSlot {
+            start: cursor,
+            end: end,
+            duration: duration,
+            complete: true,
+            verified: true,
+            has_pv: true,
+            pv: 0,
+            has_demand: true,
+            demand: 0,
+        };
+        cursor = end;
+        i = i + 1;
+    }
+    result.expected_end = cursor;
+    result
+}
+
+fn synthetic_mixed() -> HorizonInput {
+    // 12*3600 + 12*1800 + 24*900 = 86400 seconds.
+    let mut result = synthetic(48, 900);
+    let mut cursor = TEST_START;
+    let mut i = 0usize;
+
+    while i < 48 {
+        let duration = if i < 12 {
+            3600
+        } else if i < 24 {
+            1800
+        } else {
+            900
+        };
+        let Some(end)=cursor.checked_add(duration) else {result.n=0;return result;};
+        result.slots[i].start = cursor;
+        result.slots[i].end = end;
+        result.slots[i].duration = duration;
+        cursor = end;
+        i = i + 1;
+    }
+
+    result.expected_end = cursor;
+    result
+}
+
+fn is_valid(input:HorizonInput,start_required:u64,additional:u64)->bool {
+  let output=evaluate(input);
+  return output.code==1 && output.start_required==start_required && output.additional==additional && output.expiry==TEST_EXPIRY && output.suffix_index==0;
+}
+
+fn is_invalid(input:HorizonInput)->bool {
+  let output=evaluate(input);
+  return output.code==2 && output.start_required==0 && output.additional==0 && output.expiry==0 && output.suffix_index==0;
+}
+
+#[test]
+fn vector_01_valid_96_quarterhour() {
+    assert!(is_valid(synthetic(96, 900), 0, 0));
+}
+
+#[test]
+fn vector_02_valid_192_quarterhour() {
+    assert!(is_valid(synthetic(192, 900), 0, 0));
+}
+
+#[test]
+fn vector_03_valid_24_hour() {
+    assert!(is_valid(synthetic(24, 3600), 0, 0));
+}
+
+#[test]
+fn vector_04_valid_48_hour() {
+    assert!(is_valid(synthetic(48, 3600), 0, 0));
+}
+
+#[test]
+fn vector_05_valid_mixed_durations() {
+    assert!(is_valid(synthetic_mixed(), 0, 0));
+}
+
+#[test]
+fn vector_06_exact_final_bound() {
+    let mut input = synthetic(24, 3600);
+    input.capacity = 9;
+    input.reserve_floor = 2;
+    input.initial_soc = 4;
+    input.slots[23].demand = 7;
+
+    // At the last active slot: max(2, 2 + 7 - 0) == capacity == 9.
+    assert!(is_valid(input, 9, 5));
+}
+
+#[test]
+fn vector_07_gap_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.slots[1].start = TEST_START+3601;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_08_overlap_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.slots[1].start = TEST_START+3599;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_09_n_too_high_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.n = 193;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_10_nonzero_inactive_tail_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.slots[24].pv = 1;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_11_provenance_mismatch_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.actual_source = 43;
+    assert!(is_invalid(input));
+
+    input.actual_source = 42;
+    input.actual_revision = 8;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_12_ttl_expired_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.now = TEST_EXPIRY;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_13_capture_ttl_overflow_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.capture = 18_446_744_073_709_551_615u64;
+    input.now = input.capture;
+    input.ttl = 1;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_14_invalid_duration_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.slots[0].duration = 901;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_15_missing_measurement_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.slots[7].has_pv = false;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_16_zero_n_is_invalid() {
+    let mut input = synthetic(24, 3600);
+    input.n = 0;
+    assert!(is_invalid(input));
+}
+
+#[test]
+fn vector_17_reserve_floor_at_every_boundary() {
+    let mut input = synthetic(24, 3600);
+    input.capacity = 10;
+    input.reserve_floor = 5;
+    input.initial_soc = 2;
+
+    let mut i = 0usize;
+    while i < 24 {
+        input.slots[i].pv = 3;
+        i = i + 1;
+    }
+
+    // Without applying F at intermediate boundaries, PV could drive the
+    // propagated requirement below 5. Correct recurrence retains 5.
+    assert!(is_valid(input, 5, 3));
+}
+
+#[test]
+fn vector_18_equal_totals_order_matters() {
+    let mut demand_first = synthetic(24, 3600);
+    demand_first.capacity = 20;
+    demand_first.slots[0].demand = 10;
+    demand_first.slots[1].pv = 10;
+
+    let mut pv_first = demand_first;
+    pv_first.slots[0].demand = 0;
+    pv_first.slots[0].pv = 10;
+    pv_first.slots[1].pv = 0;
+    pv_first.slots[1].demand = 10;
+
+    assert!(is_valid(demand_first, 10, 10));
+    assert!(is_valid(pv_first, 0, 0));
+}
+
+#[test]
+fn vector_19_capacity_suffix_rejection() {
+    let mut input = synthetic(24, 3600);
+    input.capacity = 5;
+    input.reserve_floor = 0;
+    input.slots[5].demand = 6;
+
+    let output = evaluate(input);
+    assert!(output.code==3);
+    assert!(output.suffix_index==6);
+    assert!(output.start_required==0);
+    assert!(output.additional==0);
+    assert!(output.expiry==0);
+}
+
+#[test]
+fn vector_20_invalid_output_is_zeroed() {
+    let mut input = synthetic(24, 3600);
+    input.reserve_floor = 4;
+    input.slots[0].demand = 9;
+    input.actual_revision = 999;
+
+    let output = evaluate(input);
+    assert!(output.code==2);
+    assert!(output.start_required==0);
+    assert!(output.additional==0);
+    assert!(output.expiry==0);
+    assert!(output.suffix_index==0);
+}
+
+#[test]
+fn horizon_zero_source(){let mut input=synthetic(24,3600);input.expected_source=0;input.actual_source=0;assert!(is_invalid(input));}
+#[test]
+fn horizon_clock_mismatch(){let mut input=synthetic(24,3600);input.actual_clock=9;assert!(is_invalid(input));}
+#[test]
+fn horizon_epoch_mismatch(){let mut input=synthetic(24,3600);input.actual_epoch=9;assert!(is_invalid(input));}
+#[test]
+fn horizon_zero_ttl(){let mut input=synthetic(24,3600);input.ttl=0;assert!(is_invalid(input));}
+#[test]
+fn horizon_oversized_ttl(){let mut input=synthetic(24,3600);input.ttl=86401;assert!(is_invalid(input));}
+#[test]
+fn horizon_zero_capture(){let mut input=synthetic(24,3600);input.capture=0;assert!(is_invalid(input));}
+#[test]
+fn horizon_unverified_soc(){let mut input=synthetic(24,3600);input.soc_verified=false;assert!(is_invalid(input));}
+#[test]
+fn horizon_soc_above_capacity(){let mut input=synthetic(24,3600);input.initial_soc=101;assert!(is_invalid(input));}
+#[test]
+fn horizon_reserve_above_capacity(){let mut input=synthetic(24,3600);input.reserve_floor=101;assert!(is_invalid(input));}
+#[test]
+fn horizon_zero_capacity(){let mut input=synthetic(24,3600);input.capacity=0;assert!(is_invalid(input));}
+#[test]
+fn horizon_slot_incomplete(){let mut input=synthetic(24,3600);input.slots[4].complete=false;assert!(is_invalid(input));}
+#[test]
+fn horizon_slot_unverified(){let mut input=synthetic(24,3600);input.slots[4].verified=false;assert!(is_invalid(input));}
+#[test]
+fn horizon_wrong_end(){let mut input=synthetic(24,3600);input.expected_end=TEST_START+86399;assert!(is_invalid(input));}
