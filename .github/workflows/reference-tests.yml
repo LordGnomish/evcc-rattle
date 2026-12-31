@@ -48,3 +48,11 @@ jobs:
           print(f"Discovered: {count}; executed: {result.testsRun}; skipped: {len(result.skipped)}")
           sys.exit(0 if result.wasSuccessful() and not result.skipped and result.testsRun == count else 1)
           PY
+      - name: Build the package with exactly the tool that requirements.txt names
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/build"
+          "$RUNNER_TEMP/build/bin/pip" install --require-hashes --no-deps --only-binary :all: -r requirements.txt
+          "$RUNNER_TEMP/build/bin/pip" wheel --no-build-isolation --check-build-dependencies --no-deps \
+            --wheel-dir "$RUNNER_TEMP/wheel" .
+          sha256sum "$RUNNER_TEMP"/wheel/*.whl

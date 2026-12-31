@@ -5,6 +5,7 @@ files = [
     ".github/workflows/reference-tests.yml",
     ".github/workflows/research-security.yml",
     "scripts/check_contracts.py",
+    "scripts/contracts-that-repeat.txt",
     "security/check_repository.py",
     "security/check_sarif.py",
 ]
