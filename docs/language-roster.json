@@ -1,6 +1,7 @@
 {
   "repository": "LordGnomish/evcc-rattle",
   "base": "47c3d12d7d5f6fe8816e8a4f2b83934d21ded568",
+  "owner_decision": {"date": "2027-01-01", "time": "21:13 CET"},
   "schema": 1,
   "paths": [
     {"path": ".github/protected.toml", "mode": "100644", "class": "native", "role": "not-program-source", "reason": "Protected-base configuration file; not program source."},
@@ -35,12 +36,12 @@
     {"path": "security/test_archive_content.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Python test; allowed test scope."},
     {"path": "security/test_repository.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Python test; allowed test scope."},
     {"path": "security/test_sarif.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Python test; allowed test scope."},
-    {"path": "simulator/adapter_reference.py", "mode": "100644", "class": "temporary-gap", "role": "migration-debt", "reason": "Existing Python research product module; migration debt, no new runtime work.", "gap": "Missing native Rattle adapter runtime boundary in src", "owner": "acting architect (Dot)", "exit_date": "2027-06-30"},
+    {"path": "simulator/adapter_reference.py", "mode": "100644", "class": "temporary-gap", "role": "migration-debt", "reason": "Existing Python research product module; migration debt, no new runtime work.", "gap": "Missing native Rattle adapter runtime boundary in src", "owner": "acting architect role (proposed)", "exit_date": "2027-06-30", "exit_date_status": "proposed until confirmed"},
     {"path": "simulator/comparison_contract.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Test-only comparison contract; Python test scope."},
-    {"path": "simulator/energy_mcp.py", "mode": "100644", "class": "temporary-gap", "role": "migration-debt", "reason": "Existing Python research product module; migration debt, no new runtime work.", "gap": "Missing native Rattle energy MCP runtime boundary in src", "owner": "acting architect (Dot)", "exit_date": "2027-06-30"},
+    {"path": "simulator/energy_mcp.py", "mode": "100644", "class": "temporary-gap", "role": "migration-debt", "reason": "Existing Python research product module; migration debt, no new runtime work.", "gap": "Missing native Rattle energy MCP runtime boundary in src", "owner": "acting architect role (proposed)", "exit_date": "2027-06-30", "exit_date_status": "proposed until confirmed"},
     {"path": "simulator/ev_oracle_reference.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Independent test-only oracle; Python test scope."},
     {"path": "simulator/export_oracle_reference.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Independent test-only oracle; Python test scope."},
-    {"path": "simulator/horizon_reference.py", "mode": "100644", "class": "temporary-gap", "role": "migration-debt", "reason": "Existing Python research product module; migration debt, no new runtime work.", "gap": "Missing native Rattle horizon planning runtime boundary in src", "owner": "acting architect (Dot)", "exit_date": "2027-06-30"},
+    {"path": "simulator/horizon_reference.py", "mode": "100644", "class": "temporary-gap", "role": "migration-debt", "reason": "Existing Python research product module; migration debt, no new runtime work.", "gap": "Missing native Rattle horizon planning runtime boundary in src", "owner": "acting architect role (proposed)", "exit_date": "2027-06-30", "exit_date_status": "proposed until confirmed"},
     {"path": "simulator/negative_price_oracle_reference.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Independent test-only oracle; Python test scope."},
     {"path": "simulator/oracle_reference.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Independent test-only oracle; Python test scope."},
     {"path": "simulator/pv_charging_oracle_reference.py", "mode": "100644", "class": "temporary-gap", "role": "python-test-ci", "reason": "Independent test-only oracle; Python test scope."},
