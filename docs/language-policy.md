@@ -10,7 +10,7 @@ Scope: this slice adds only `docs/language-policy.md` and `docs/language-roster.
 - Rattle is the primary language. The `.rt` files under `src/` are the source of truth.
 - Rust is only a documented temporary gap. Each Rust gap must name the missing Rattle feature or boundary, an owner, and an exit date.
 - Python is only for tests and CI. Existing Python that is product or runtime code is migration debt: it stays for now, gets no new runtime work, and is planned for migration. It is not a test.
-- Upstream Rattle is a research preview and is not security audited. The owner has decided that this is not a blocker for this project: the team itself may use Rattle, and anyone else who uses it does so at their own risk. Language enforcement, release, and any pilot stay separately gated; this does not lower any QA or main-protection gate. This policy gives no guarantee to outside adopters.
+- Upstream Rattle is a research preview and is not security audited. The owner accepted this risk for the team's own use: the team itself may use Rattle, and anyone else who uses it does so at their own risk. Rattle's research-preview status does not categorically block research or development. Any actual pilot, artifact, or release still needs separate authorization after QA, and language enforcement stays separately gated; this does not lower any QA or main-protection gate. This policy gives no guarantee to outside adopters.
 - `docs/language-roster.json` records what is there. It is inventory only, it grants no exception, and no gate enforces it yet. An approved exception can only come first on the protected base, from the owner and an independent reviewer; a pull request cannot excuse itself.
 
 ## Classes

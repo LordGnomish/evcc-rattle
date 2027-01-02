@@ -1,7 +1,7 @@
 {
   "repository": "LordGnomish/evcc-rattle",
   "base": "47c3d12d7d5f6fe8816e8a4f2b83934d21ded568",
-  "owner_decision": {"date": "2027-01-01", "time": "21:13 CET"},
+  "owner_decision": {"date": "2027-01-01", "time": "21:15 CET"},
   "schema": 1,
   "paths": [
     {"path": ".github/protected.toml", "mode": "100644", "class": "native", "role": "not-program-source", "reason": "Protected-base configuration file; not program source."},
