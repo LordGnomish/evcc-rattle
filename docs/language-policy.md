@@ -1,8 +1,8 @@
 # Language policy and exact path roster
 
 Repository: `LordGnomish/evcc-rattle`  
-Base: `47c3d12d7d5f6fe8816e8a4f2b83934d21ded568`  
-Owner decision date: 2027-01-01  
+Base: the main commit named as `base` in `docs/language-roster.json`  
+Owner decision: 01.01.2027  
 Scope: this slice adds only `docs/language-policy.md` and `docs/language-roster.json`. It is a draft pull request only; nobody merges it. It does not touch `.github/workflows/gates.yml` or `docs/records/2026-12-27-research-status.md`.
 
 ## Policy
@@ -31,12 +31,12 @@ Scope: this slice adds only `docs/language-policy.md` and `docs/language-roster.
 
 ## Gap groups
 
-Every roster entry whose role is `temporary-rust-boundary` or `migration-debt` is a gap group and must carry `gap`, `owner`, and `exit_date`. Exit dates no later than 2027-06-30 are proposed until the architect confirms them.
+Every roster entry whose role is `temporary-rust-boundary` or `migration-debt` is a gap group and must carry `gap`, `owner`, and `exit_date`. The exit dates in the roster are proposed until the architect confirms them.
 
 | Path | Gap | Owner | Exit date | Status |
 |---|---|---|---|---|
-| `simulator/adapter_reference.py` | Missing native Rattle adapter runtime boundary in `src` | acting architect (Dot) | 2027-06-30 | proposed until architect confirms |
-| `simulator/energy_mcp.py` | Missing native Rattle energy MCP runtime boundary in `src` | acting architect (Dot) | 2027-06-30 | proposed until architect confirms |
-| `simulator/horizon_reference.py` | Missing native Rattle horizon planning runtime boundary in `src` | acting architect (Dot) | 2027-06-30 | proposed until architect confirms |
+| `simulator/adapter_reference.py` | Missing native Rattle adapter runtime boundary in `src` | acting architect (Dot) | see the roster | proposed until architect confirms |
+| `simulator/energy_mcp.py` | Missing native Rattle energy MCP runtime boundary in `src` | acting architect (Dot) | see the roster | proposed until architect confirms |
+| `simulator/horizon_reference.py` | Missing native Rattle horizon planning runtime boundary in `src` | acting architect (Dot) | see the roster | proposed until architect confirms |
 
 There are no `temporary-rust-boundary` or `rust-test` entries on this base.
