@@ -12,7 +12,7 @@ Snapshot reviewed 2026-12-27. This page separates the default branch and the unm
 
 ## Default branch
 
-[README](README.md) describes the independently installable **Python** simulator (configuration, four read-only synthetic MCP tools, reference horizon planner). The current main Bazel file only declares `energy_policy` library; do not try native research targets from main.
+[README](../../README.md) describes the independently installable **Python** simulator (configuration, four read-only synthetic MCP tools, reference horizon planner). The current main Bazel file only declares `energy_policy` library; do not try native research targets from main.
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -33,7 +33,7 @@ bazel test :energy_policy_test :adapter_contracts_test :sma_read_gate_test
 bazel test :idm_power_test :tariff_horizon_test :battery_target_test
 bazel test :hems_admission_test :tesla_bound_test :reserve_horizon_test
 bazel build :energy_shadow :battery_shadow :idm_power_shadow
-python3 scripts/check_battery_shadow_cli.py bazel-bin/battery_shadow
+python3 https://github.com/LordGnomish/evcc-rattle/blob/66977c6ce10f766196a6bbea2336630e347ffd0e/scripts/check_battery_shadow_cli.py bazel-bin/battery_shadow
 ```
 
 These are source-defined targets on the pinned draft, not a new successful run. Optional FFI/Jansson transport targets require verified matching development headers as documented in [native MCP research](https://github.com/LordGnomish/evcc-rattle/blob/f155c3e9ba0363842212c0a5e6050796a43a56dd/docs/research-hems-mcp.md). Native evidence in PR comments is commit-specific: e.g. [18 site-balance cases](https://github.com/LordGnomish/evcc-rattle/pull/15#issuecomment-8113829356) and [16 historical cost cases](https://github.com/LordGnomish/evcc-rattle/pull/15#issuecomment-8113905882) at earlier exact heads. Latest reviewed head had successful [reference workflow](https://github.com/LordGnomish/evcc-rattle/actions/runs/52128650012) and [direct transport loopback workflow](https://github.com/LordGnomish/evcc-rattle/actions/runs/52128649579); neither is a complete native Rattle CI gate. No production certification follows. The upstream compiler remains experimental.
